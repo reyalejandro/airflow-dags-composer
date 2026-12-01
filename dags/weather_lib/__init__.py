@@ -167,7 +167,7 @@ RANGES = {
 
 
 def run_checks(rows: list[dict], day: str, expected_rows: int = 24) -> list[dict]:
-    """Controles de calidad. Cada uno devuelve nombre, si pasó y un detalle legible."""
+    """Controles de calidad. Cada uno devuelve nombre, si pasó y un detalle (en inglés: lo muestra la página)."""
     keys = [(r["day"], r["hour"]) for r in rows]
     nulls = [f"{c}@{r['hour']}" for r in rows for c in COLUMNS if r.get(c) is None]
     out_of_range = [
@@ -178,11 +178,11 @@ def run_checks(rows: list[dict], day: str, expected_rows: int = 24) -> list[dict
     ]
     wrong_day = [r["hour"] for r in rows if r["day"] != day]
     checks = [
-        ("row_count", len(rows) == expected_rows, f"{len(rows)} filas, se esperaban {expected_rows}"),
-        ("unique_day_hour", len(keys) == len(set(keys)), f"{len(keys) - len(set(keys))} duplicadas"),
-        ("no_nulls", not nulls, ", ".join(nulls[:5]) or "sin nulos"),
-        ("values_in_range", not out_of_range, ", ".join(out_of_range[:5]) or "todo en rango"),
-        ("partition_matches_ds", not wrong_day, f"{len(wrong_day)} filas de otra fecha"),
+        ("row_count", len(rows) == expected_rows, f"{len(rows)} rows, expected {expected_rows}"),
+        ("unique_day_hour", len(keys) == len(set(keys)), f"{len(keys) - len(set(keys))} duplicates"),
+        ("no_nulls", not nulls, ", ".join(nulls[:5]) or "no nulls"),
+        ("values_in_range", not out_of_range, ", ".join(out_of_range[:5]) or "all values in range"),
+        ("partition_matches_ds", not wrong_day, f"{len(wrong_day)} rows from another date"),
     ]
     return [{"name": n, "passed": bool(ok), "detail": d} for n, ok, d in checks]
 
