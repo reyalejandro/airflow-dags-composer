@@ -15,7 +15,7 @@ EXPECTED = {"weather_etl_daily", "weather_quality_daily"}
 
 @pytest.fixture(scope="session")
 def dagbag():
-    return DagBag(dag_folder=str(DAGS_FOLDER), include_examples=False)
+    return DagBag(dag_folder=str(DAGS_FOLDER))  # ejemplos apagados con AIRFLOW__CORE__LOAD_EXAMPLES
 
 
 def test_no_import_errors(dagbag):
