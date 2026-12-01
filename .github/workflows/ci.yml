@@ -36,6 +36,12 @@ jobs:
           AIRFLOW_VERSION: ${{ matrix.airflow }}
           PYTHON: python
         run: ./run.sh
+      - name: Cambiar a la versión de Composer en la misma carpeta (AIRFLOW_VERSION=3.3.1 ./run.sh)
+        if: matrix.airflow == '3.4.0'
+        env:
+          AIRFLOW_VERSION: "3.3.1"
+          PYTHON: python
+        run: ./run.sh
       - name: Guardar datos y reporte
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

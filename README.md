@@ -10,7 +10,7 @@
 > runs five checks. pytest checks the DagBag (no import errors, no cycles, tags, owners) and the
 > transform functions. GitHub Actions installs Airflow with the official constraints file and really
 > runs both DAGs against Airflow 3.3.1 (the version Composer ships today) and 3.4.0 (latest on PyPI).
-> One command after cloning: `./run.sh`. Live page with the last real run:
+> One command after cloning: `./run.sh`. Live page with the latest published run (daily + on push):
 > **https://reyalejandro.github.io/airflow-dags-composer/**
 
 Proyecto de diciembre de 2026.
@@ -80,8 +80,9 @@ git clone https://github.com/reyalejandro/airflow-dags-composer && cd airflow-da
 `run.sh` crea `.venv`, instala `apache-airflow==3.4.0` con el **constraints file oficial** de esa
 versión y de tu Python, corre `ruff` y `pytest`, ejecuta los dos DAGs con `airflow dags test` para
 ayer (UTC), y muestra el reporte de calidad. Para probar la versión de Composer:
-`AIRFLOW_VERSION=3.3.1 ./run.sh`. Los datos quedan en `data/weather/` y la metadata de Airflow en
-`.airflow/` (ambos ignorados por git).
+`AIRFLOW_VERSION=3.3.1 ./run.sh` (al cambiar de versión, `run.sh` recrea `.venv` y la base de
+metadata de `.airflow/`; el CI prueba justo ese cambio de 3.4.0 a 3.3.1 en la misma carpeta). Los
+datos quedan en `data/weather/` y la metadata de Airflow en `.airflow/` (ambos ignorados por git).
 
 Para ver la UI de Airflow con los DAGs: `source .venv/bin/activate && AIRFLOW_HOME=$PWD/.airflow
 AIRFLOW__CORE__DAGS_FOLDER=$PWD/dags airflow standalone` y abrir http://localhost:8080.
@@ -109,7 +110,7 @@ run.sh                    inicio rápido (lo mismo que corre el CI)
 | Código | `dags/` del repo | `gs://<bucket-del-entorno>/dags/` (los mismos archivos) |
 | Datos | `data/weather/` | `/home/airflow/gcs/data/weather`, que es la carpeta `data/` del bucket montada con gcsfuse |
 | Versión | Airflow 3.4.0 y 3.3.1 en CI | `composer-3-airflow-3.3.1-build.10` (Python 3.11.8) es la más nueva al 01/12/2026 |
-| Dependencias | constraints oficial | ninguna extra: las tareas sólo usan la biblioteca estándar |
+| Dependencias | constraints oficial | ninguna extra: las tareas usan la biblioteca estándar y `pendulum`, que ya viene con Airflow |
 
 El código no cambia: `data_dir()` resuelve la carpeta `data/` hermana de `dags/`, que localmente es
 la del repo y en Composer es la del bucket. Se puede forzar otra con la variable
@@ -139,9 +140,13 @@ contra la misma versión de Airflow y Python que usa Composer.
   que cada control detecte su problema).
 - `.github/workflows/ci.yml`: en cada push y PR, matriz Airflow 3.3.1/Python 3.11 y 3.4.0/Python 3.12,
   corre `./run.sh` completo (lint, pruebas y ejecución real de los dos DAGs contra la API) y guarda
-  los datos y logs como artefacto.
-- `.github/workflows/pages.yml`: todos los días (y en cada cambio de `site/`, `dags/` o `run.sh`) corre
-  `./run.sh` y publica la página con el `quality.json` real de ayer.
+  los datos y logs como artefacto. El job de 3.4.0 después corre `AIRFLOW_VERSION=3.3.1 ./run.sh` en
+  la misma carpeta, para probar el cambio de versión que sugiere el Inicio rápido.
+- `.github/workflows/pages.yml`: programado todos los días a las 06:30 UTC (y en cada cambio de
+  `site/`, `dags/` o `run.sh`) corre `./run.sh` y publica la página con el `quality.json` real de
+  ayer, anotado con el evento y el enlace de la corrida que lo generó. Si los DAGs fallan, la página
+  se publica igual mostrando la falla y la corrida queda en rojo. Si el reporte tiene más de dos días,
+  la página lo advierte: GitHub pausa los workflows programados tras 60 días sin actividad en el repo.
 
 ## Herramientas y metodologías
 
@@ -156,6 +161,8 @@ contra la misma versión de Airflow y Python que usa Composer.
 | `gcloud` CLI | Línea de comandos de Google Cloud | Comandos documentados para obtener el bucket y sincronizar `dags/` | Desplegar sin consola web |
 | Open-Meteo API | API pública de clima, gratis y sin clave | Fuente de los datos horarios | Fuente estable sin secretos que manejar |
 | Python (urllib, csv, json, sqlite3) | Biblioteca estándar de Python | Extraer, transformar, cargar, controlar y reportar | Cero dependencias extra en Composer |
+| pendulum | Biblioteca de fechas con zona horaria; dependencia del propio Airflow | `start_date` de los DAGs en UTC y la marca `generated_at` del reporte (`pendulum.now("UTC")`) | Fechas UTC correctas sin instalar nada aparte |
+| pip + venv | Instalador de paquetes y entornos virtuales de Python | `run.sh` crea `.venv` e instala Airflow, pytest y Ruff ahí | Instalación aislada que no toca el Python del sistema |
 | SQLite | Base SQL embebida en un archivo | Tabla destino `hourly_weather` con clave `(day, hour)` | SQL real con transacciones sin instalar un servidor |
 | pytest | Framework de pruebas de Python | Integridad del DagBag y pruebas unitarias | Detectar un DAG roto antes de que llegue a Composer |
 | Ruff | Linter de Python muy rápido | Revisa `dags/` y `tests/` (reglas E, F, W, B) | Errores y malas prácticas en segundos |
@@ -192,6 +199,15 @@ contra la misma versión de Airflow y Python que usa Composer.
 - **El reporte salía en español y la página es en inglés.** Pasé los detalles de los controles a
   inglés; al alargar un docstring Ruff frenó el CI por una línea de más de 110 caracteres (E501) y
   la acorté. Es justo para lo que está el lint en `run.sh`.
+- **Cambiar de versión con `AIRFLOW_VERSION` rompía `run.sh`.** Recreaba `.venv` pero conservaba la
+  base de metadata de `.airflow/`; pasar de 3.4.0 a 3.3.1 deja una base con migraciones que 3.3.1 no
+  conoce. Ahora borra también `.airflow/` al cambiar de versión, y el CI prueba ese cambio.
+- **La página sólo publicaba corridas exitosas.** Si `run.sh` fallaba, el deploy no ocurría y la Home
+  seguía mostrando el último reporte bueno como si fuera el último. Ahora el paso de los DAGs sigue
+  aunque falle, la página muestra la falla con el enlace a la corrida y el workflow queda en rojo.
+- **El diagrama no se leía en el celular.** El SVG de 900 de ancho quedaba con letra de ~4 px en una
+  pantalla de 375 px. Agregué una versión vertical para pantallas angostas y el gráfico de
+  temperatura se dibuja al ancho real de la tarjeta.
 - **Composer no usa la última versión de Airflow.** PyPI tiene 3.4.0 pero Composer ofrece hasta
   3.3.1 con Python 3.11. Por eso el CI es una matriz con las dos combinaciones.
 - **Decisión de diseño:** no usé scheduling por *assets* entre los dos DAGs porque en Airflow 3 una

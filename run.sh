@@ -12,7 +12,9 @@ DAY="${1:-$("$PY" -c 'import datetime as d; print((d.datetime.now(d.timezone.utc
 
 if [ ! -f ".venv/.airflow-${AIRFLOW_VERSION}" ]; then
   echo "==> Instalando Airflow ${AIRFLOW_VERSION} para Python ${PYV} (constraints oficial)"
-  rm -rf .venv && "$PY" -m venv .venv
+  # Al cambiar de versión se borra también la base de metadata: una 3.3.1 no conoce las
+  # migraciones de una 3.4.0 y `airflow db migrate` fallaría. Los datos de data/ quedan.
+  rm -rf .venv .airflow && "$PY" -m venv .venv
   .venv/bin/pip install -q --upgrade pip
   .venv/bin/pip install -q "apache-airflow==${AIRFLOW_VERSION}" \
     --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYV}.txt"

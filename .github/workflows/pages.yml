@@ -23,15 +23,38 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      run: ${{ steps.run.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # Si los DAGs fallan la página igual se publica, mostrando la falla; el job deploy
+      # marca la corrida en rojo al final.
       - name: Ejecutar los DAGs y generar site/latest-run.json
+        id: run
+        continue-on-error: true
         env:
           PYTHON: python
         run: ./run.sh
+      - name: Anotar qué corrida generó el reporte (o publicar el error)
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+          EVENT: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          import datetime as d, json, os, pathlib
+          p = pathlib.Path("site/latest-run.json")
+          now = d.datetime.now(d.timezone.utc)
+          r = json.loads(p.read_text()) if p.exists() else {
+              "day": str((now - d.timedelta(days=1)).date()), "passed": False,
+              "error": "The run failed before the quality report was written. See the workflow logs."}
+          r["run"] = {"outcome": os.environ["OUTCOME"], "event": os.environ["EVENT"],
+                      "url": os.environ["RUN_URL"], "at": now.isoformat(timespec="seconds")}
+          p.write_text(json.dumps(r, indent=2))
+          PY
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -49,3 +72,8 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Marcar la corrida en rojo si los DAGs fallaron (la página ya muestra la falla)
+        if: needs.build.outputs.run != 'success'
+        run: |
+          echo "::error::./run.sh falló; la página publicada muestra la falla"
+          exit 1
