@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dags:
+    name: Airflow ${{ matrix.airflow }} / Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - airflow: "3.3.1"   # la misma versión de Airflow y Python que composer-3-airflow-3.3.1
+            python: "3.11"
+          - airflow: "3.4.0"   # última versión publicada en PyPI
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Lint, pruebas y ejecución real de los dos DAGs (./run.sh)
+        env:
+          AIRFLOW_VERSION: ${{ matrix.airflow }}
+          PYTHON: python
+        run: ./run.sh
+      - name: Guardar datos y reporte
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weather-data-airflow-${{ matrix.airflow }}
+          path: |
+            data/weather/
+            .airflow/logs/
+          if-no-files-found: ignore
+          retention-days: 7
