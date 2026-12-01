@@ -189,6 +189,9 @@ contra la misma versión de Airflow y Python que usa Composer.
   corrido bien en las dos versiones (24 filas, controles OK) pero `cp` falló. Subí `site/`.
 - **Un ETL fallido dejaba al sensor esperando una hora.** En `run.sh` agregué un corte: si después del
   ETL no existe `_SUCCESS`, termina con error en vez de lanzar el DAG de calidad.
+- **El reporte salía en español y la página es en inglés.** Pasé los detalles de los controles a
+  inglés; al alargar un docstring Ruff frenó el CI por una línea de más de 110 caracteres (E501) y
+  la acorté. Es justo para lo que está el lint en `run.sh`.
 - **Composer no usa la última versión de Airflow.** PyPI tiene 3.4.0 pero Composer ofrece hasta
   3.3.1 con Python 3.11. Por eso el CI es una matriz con las dos combinaciones.
 - **Decisión de diseño:** no usé scheduling por *assets* entre los dos DAGs porque en Airflow 3 una
