@@ -167,7 +167,7 @@ RANGES = {
 
 
 def run_checks(rows: list[dict], day: str, expected_rows: int = 24) -> list[dict]:
-    """Controles de calidad. Cada uno devuelve nombre, si pasó y un detalle (en inglés: lo muestra la página)."""
+    """Controles de calidad: nombre, si pasó y detalle (en inglés, lo muestra la página)."""
     keys = [(r["day"], r["hour"]) for r in rows]
     nulls = [f"{c}@{r['hour']}" for r in rows for c in COLUMNS if r.get(c) is None]
     out_of_range = [
