@@ -24,6 +24,7 @@ export PATH="$PWD/.venv/bin:$PATH"
 export AIRFLOW_HOME="$PWD/.airflow"
 export AIRFLOW__CORE__DAGS_FOLDER="$PWD/dags"
 export AIRFLOW__CORE__LOAD_EXAMPLES=False
+export WEATHER_DATA_DIR="$PWD/data/weather"
 
 echo "==> Lint y pruebas"
 ruff check .
@@ -32,9 +33,11 @@ pytest -q
 
 echo "==> Ejecutando los DAGs para ${DAY}"
 airflow dags test weather_etl_daily "${DAY}"
+# Si el ETL falló no hay marcador: cortar acá en vez de dejar al sensor esperando una hora.
+test -f "$WEATHER_DATA_DIR/curated/date=${DAY}/_SUCCESS" || { echo "El ETL no terminó para ${DAY}" >&2; exit 1; }
 airflow dags test weather_quality_daily "${DAY}"
 
-REPORT="data/weather/reports/date=${DAY}/quality.json"
+REPORT="$WEATHER_DATA_DIR/reports/date=${DAY}/quality.json"
 cp "$REPORT" site/latest-run.json
 python - "$REPORT" <<'PY'
 import json, sys

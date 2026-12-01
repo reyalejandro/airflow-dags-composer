@@ -1,0 +1,207 @@
+# airflow-dags-composer
+
+[![ci](https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/ci.yml/badge.svg)](https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/ci.yml)
+[![pages](https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/pages.yml/badge.svg)](https://reyalejandro.github.io/airflow-dags-composer/)
+
+> **English summary.** Two Apache Airflow 3 DAGs (TaskFlow API) built for Google Cloud Composer:
+> `weather_etl_daily`, an idempotent daily ETL keyed on the logical date `{{ ds }}` that pulls hourly
+> weather from the free Open-Meteo API, transforms it with plain Python and loads it into SQLite plus
+> date-partitioned files; and `weather_quality_daily`, a data quality DAG that waits for that load and
+> runs five checks. pytest checks the DagBag (no import errors, no cycles, tags, owners) and the
+> transform functions. GitHub Actions installs Airflow with the official constraints file and really
+> runs both DAGs against Airflow 3.3.1 (the version Composer ships today) and 3.4.0 (latest on PyPI).
+> One command after cloning: `./run.sh`. Live page with the last real run:
+> **https://reyalejandro.github.io/airflow-dags-composer/**
+
+Proyecto de diciembre de 2026.
+
+## Qué resuelve
+
+Un pipeline de datos diario tiene tres problemas típicos: que una re-ejecución duplique datos, que
+un dato malo llegue a los reportes sin que nadie se entere, y que un DAG roto se descubra recién
+cuando ya está en el entorno de producción. Este repo muestra cómo lo encaro en Airflow 3 pensando en
+Cloud Composer:
+
+- **Idempotencia por fecha lógica**: cada corrida es dueña de un día (`{{ ds }}`). Re-ejecutarla
+  reemplaza ese día; nunca duplica.
+- **Calidad de datos como código**: un DAG aparte valida la partición y falla si algo no cierra.
+- **Pruebas antes de desplegar**: pytest carga el DagBag y prueba las funciones; el CI corre los
+  DAGs de verdad contra la misma versión de Airflow que usa Composer.
+
+## Diagrama
+
+```mermaid
+flowchart LR
+    subgraph ETL["DAG weather_etl_daily (@daily, retries=3)"]
+        E["extract<br/>Open-Meteo, día {{ ds }}"] --> T["transform<br/>Python puro"] --> L["load<br/>DELETE + INSERT en SQLite"]
+    end
+    API[(Open-Meteo API)] --> E
+    E --> RAW["raw/date=ds/open_meteo.json"]
+    T --> CUR["curated/date=ds/hourly.csv"]
+    L --> DB[("weather.db<br/>hourly_weather")]
+    L --> OK["curated/date=ds/_SUCCESS"]
+    subgraph DQ["DAG weather_quality_daily (@daily)"]
+        S["wait_for_load<br/>sensor reschedule"] --> C["check_quality<br/>5 controles, retries=0"]
+    end
+    OK -. lo espera .-> S
+    DB --> C
+    C --> REP["reports/date=ds/quality.json"]
+```
+
+## Paso a paso
+
+1. **`extract`** arma la URL de Open-Meteo con `start_date = end_date = {{ ds }}` y la latitud y
+   longitud de los `params` del DAG (por defecto, Buenos Aires), la baja con `urllib` y guarda la
+   respuesta cruda en `raw/date=<ds>/open_meteo.json`. Un error de red levanta excepción y Airflow
+   reintenta 3 veces con espera exponencial.
+2. **`transform`** aplana las listas horarias en 24 filas (`day`, `hour`, temperatura, humedad,
+   precipitación, viento), verifica que todas las listas tengan el mismo largo y escribe
+   `curated/date=<ds>/hourly.csv`.
+3. **`load`** abre SQLite y, en **una sola transacción**, borra las filas de ese día e inserta las
+   nuevas (`PRIMARY KEY (day, hour)`). Al final deja el marcador `_SUCCESS` en la partición.
+4. **`wait_for_load`** (otro DAG, misma fecha lógica) es un sensor TaskFlow en modo `reschedule`: mira
+   si existe `_SUCCESS` y, si no, libera el worker y vuelve a mirar en 60 s (máximo 1 hora).
+5. **`check_quality`** lee el día desde SQLite y corre los controles: 24 filas, día+hora únicos, sin
+   nulos, valores en rango físico y partición igual a `ds`. Escribe `reports/date=<ds>/quality.json`
+   y, si algo falla, la tarea falla **sin reintentos** (un dato malo no se arregla reintentando).
+
+Las tareas sólo se pasan por XCom rutas de archivo y un resumen chico, nunca los datos.
+
+## Inicio rápido
+
+Requisitos: Linux, macOS o WSL con Python 3.11, 3.12 o 3.13 y salida a internet (Airflow no corre
+nativo en Windows).
+
+```bash
+git clone https://github.com/reyalejandro/airflow-dags-composer && cd airflow-dags-composer
+./run.sh                 # o ./run.sh 2026-11-30 para otra fecha
+```
+
+`run.sh` crea `.venv`, instala `apache-airflow==3.4.0` con el **constraints file oficial** de esa
+versión y de tu Python, corre `ruff` y `pytest`, ejecuta los dos DAGs con `airflow dags test` para
+ayer (UTC), y muestra el reporte de calidad. Para probar la versión de Composer:
+`AIRFLOW_VERSION=3.3.1 ./run.sh`. Los datos quedan en `data/weather/` y la metadata de Airflow en
+`.airflow/` (ambos ignorados por git).
+
+Para ver la UI de Airflow con los DAGs: `source .venv/bin/activate && AIRFLOW_HOME=$PWD/.airflow
+AIRFLOW__CORE__DAGS_FOLDER=$PWD/dags airflow standalone` y abrir http://localhost:8080.
+
+## Estructura
+
+```
+dags/
+  weather_etl.py          DAG weather_etl_daily (extract → transform → load)
+  weather_quality.py      DAG weather_quality_daily (sensor → controles)
+  weather_lib/__init__.py funciones puras: URL, descarga, parseo, CSV, SQLite, controles, reporte
+tests/
+  test_dag_integrity.py   DagBag sin errores, sin ciclos, tags, owners, orden, plantillas
+  test_weather_lib.py     transformación, idempotencia de la carga, cada control de calidad
+  fixtures/               respuesta real de Open-Meteo del 30/11/2026
+site/index.html           página publicada en GitHub Pages
+run.sh                    inicio rápido (lo mismo que corre el CI)
+```
+
+## Local vs Cloud Composer
+
+| | Local / CI | Cloud Composer |
+|---|---|---|
+| Scheduler | `airflow dags test` (una corrida en proceso) vía `./run.sh` | Scheduler administrado, `@daily` |
+| Código | `dags/` del repo | `gs://<bucket-del-entorno>/dags/` (los mismos archivos) |
+| Datos | `data/weather/` | `/home/airflow/gcs/data/weather`, que es la carpeta `data/` del bucket montada con gcsfuse |
+| Versión | Airflow 3.4.0 y 3.3.1 en CI | `composer-3-airflow-3.3.1-build.10` (Python 3.11.8) es la más nueva al 01/12/2026 |
+| Dependencias | constraints oficial | ninguna extra: las tareas sólo usan la biblioteca estándar |
+
+El código no cambia: `data_dir()` resuelve la carpeta `data/` hermana de `dags/`, que localmente es
+la del repo y en Composer es la del bucket. Se puede forzar otra con la variable
+`WEATHER_DATA_DIR`.
+
+### Desplegar en Composer
+
+```bash
+DAGS=$(gcloud composer environments describe MI_ENTORNO --location us-central1 \
+  --format="value(config.dagGcsPrefix)")          # gs://<bucket>/dags
+gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"
+```
+
+Composer detecta los archivos nuevos en `dags/` y los parsea solo; `weather_lib` queda importable
+porque la carpeta `dags/` está en el `sys.path` de Airflow. **Esto no está probado contra un entorno
+real** (no tengo uno levantado: cuesta dinero por hora); lo que sí está probado es el mismo código
+contra la misma versión de Airflow y Python que usa Composer.
+
+## Pruebas y CI
+
+- `tests/test_dag_integrity.py`: el DagBag carga sin `import_errors`, están exactamente los dos DAGs,
+  todos tienen tags (incluido `composer`), ninguna tarea tiene owner por defecto, `catchup=False`, no
+  hay ciclos (DFS propio), `extract → transform → load`, `extract` tiene 3 reintentos y recibe
+  `{{ ds }}` y `{{ params.latitude }}`, el sensor está en `reschedule` y el control tiene 0 reintentos.
+- `tests/test_weather_lib.py`: 15 pruebas sobre una respuesta real guardada (24 filas, valores,
+  resumen, CSV ida y vuelta, **cargar dos veces el mismo día deja 24 filas**, escritura atómica, y
+  que cada control detecte su problema).
+- `.github/workflows/ci.yml`: en cada push y PR, matriz Airflow 3.3.1/Python 3.11 y 3.4.0/Python 3.12,
+  corre `./run.sh` completo (lint, pruebas y ejecución real de los dos DAGs contra la API) y guarda
+  los datos y logs como artefacto.
+- `.github/workflows/pages.yml`: todos los días (y en cada cambio de `site/`, `dags/` o `run.sh`) corre
+  `./run.sh` y publica la página con el `quality.json` real de ayer.
+
+## Herramientas y metodologías
+
+| Herramienta | Qué es | Qué hace en este proyecto | Para qué sirve |
+|---|---|---|---|
+| Apache Airflow 3 (3.4.0 / 3.3.1) | Orquestador de flujos de trabajo: los pipelines son DAGs en Python | Programa los dos DAGs `@daily`, reintenta, renderiza plantillas, corre el sensor | Correr procesos batch con dependencias, reintentos e historial |
+| TaskFlow API (`airflow.sdk`) | Decoradores `@dag`, `@task`, `@task.sensor` | Convierte funciones Python en tareas; los `return` viajan por XCom | Menos código repetido que los operadores clásicos |
+| Jinja (plantillas de Airflow) | Motor de plantillas que Airflow aplica antes de cada tarea | `{{ ds }}` y `{{ params.latitude }}` se reemplazan por la fecha y el lugar de la corrida | El mismo código sirve para cualquier fecha, incluidos backfills |
+| Constraints file oficial de Airflow | Lista de versiones exactas probadas por Apache | `run.sh` instala Airflow con `constraints-<versión>/constraints-<python>.txt` | Instalación reproducible, sin choques de dependencias |
+| Google Cloud Composer | Airflow administrado en Google Cloud | Entorno destino; desplegar es copiar `dags/` al bucket | No mantener scheduler, base de metadata ni workers |
+| Cloud Storage + gcsfuse | Bucket del entorno montado como carpeta en `/home/airflow/gcs` | La carpeta `data/` recibe raw, curated y reports | Mismas rutas en local y en la nube |
+| `gcloud` CLI | Línea de comandos de Google Cloud | Comandos documentados para obtener el bucket y sincronizar `dags/` | Desplegar sin consola web |
+| Open-Meteo API | API pública de clima, gratis y sin clave | Fuente de los datos horarios | Fuente estable sin secretos que manejar |
+| Python (urllib, csv, json, sqlite3) | Biblioteca estándar de Python | Extraer, transformar, cargar, controlar y reportar | Cero dependencias extra en Composer |
+| SQLite | Base SQL embebida en un archivo | Tabla destino `hourly_weather` con clave `(day, hour)` | SQL real con transacciones sin instalar un servidor |
+| pytest | Framework de pruebas de Python | Integridad del DagBag y pruebas unitarias | Detectar un DAG roto antes de que llegue a Composer |
+| Ruff | Linter de Python muy rápido | Revisa `dags/` y `tests/` (reglas E, F, W, B) | Errores y malas prácticas en segundos |
+| Bash (`run.sh`) | Script de shell | Un comando: instala, lint, pruebas y corre los DAGs | Mismos pasos en una laptop y en el CI |
+| GitHub Actions | CI/CD de GitHub | Matriz de versiones en cada push; página diaria | Cada cambio queda probado de punta a punta |
+| GitHub Pages | Hosting estático de GitHub | Publica `site/` con el último reporte real | Demo pública y gratis |
+| Mermaid | Diagramas escritos como texto | El diagrama de este README | Documentación que vive con el código |
+
+| Metodología / práctica | Cómo se aplica en este repo |
+|---|---|
+| Pipelines idempotentes | Cada corrida es dueña de un día: archivos reescritos de forma atómica (`os.replace`) y `DELETE + INSERT` del día en una transacción. Hay una prueba que carga dos veces y espera 24 filas. |
+| Particionado por fecha (estilo Hive) | `raw/`, `curated/` y `reports/` usan carpetas `date=YYYY-MM-DD`. |
+| Calidad de datos como código | Los controles son funciones Python con pruebas unitarias y frenan la corrida si fallan. |
+| Reintentar lo transitorio, fallar rápido lo determinístico | Red: 3 reintentos con backoff exponencial y timeout. Controles de calidad: 0 reintentos. |
+| Pruebas de integridad de DAGs | pytest carga el DagBag y revisa errores de importación, ciclos, tags y owners. |
+| Shift-left / integración continua | Lint, pruebas y una corrida real en cada push, también con la versión de Airflow de Composer. |
+| Paridad de entornos y configuración por entorno (12-factor) | El mismo código en local y en Composer; la carpeta de datos se cambia con `WEATHER_DATA_DIR`. |
+| Higiene de la cadena de suministro | Constraints oficial, herramientas de desarrollo con versión fija, acciones de GitHub fijadas por SHA, permisos mínimos en los workflows. |
+| Documentación como código | `doc_md` en cada DAG (se ve en la UI de Airflow), README con Mermaid y página generada por el CI. |
+| Trunk-based development | Commits chicos directo a `main`, cada uno validado por el CI. |
+
+## Qué salió mal y cómo lo resolví
+
+- **`run.sh` sin permiso de ejecución en el CI.** Lo creé en Windows y git lo guardó como `100644`;
+  el primer CI falló con *Permission denied*. Lo arreglé con `git update-index --chmod=+x run.sh`.
+- **`DagBag(include_examples=False)` ya no existe en Airflow 3.** Las pruebas fallaron con
+  `TypeError` en las dos versiones. Saqué el argumento y apagué los ejemplos con
+  `AIRFLOW__CORE__LOAD_EXAMPLES=False`, que es lo que `run.sh` ya exportaba. El import de `DagBag`
+  prueba primero `airflow.dag_processing.dagbag` y si no `airflow.models.dagbag`.
+- **El paso final copiaba el reporte a `site/`, que todavía no estaba en el repo.** Los DAGs habían
+  corrido bien en las dos versiones (24 filas, controles OK) pero `cp` falló. Subí `site/`.
+- **Un ETL fallido dejaba al sensor esperando una hora.** En `run.sh` agregué un corte: si después del
+  ETL no existe `_SUCCESS`, termina con error en vez de lanzar el DAG de calidad.
+- **Composer no usa la última versión de Airflow.** PyPI tiene 3.4.0 pero Composer ofrece hasta
+  3.3.1 con Python 3.11. Por eso el CI es una matriz con las dos combinaciones.
+- **Decisión de diseño:** no usé scheduling por *assets* entre los dos DAGs porque en Airflow 3 una
+  corrida disparada por un asset no tiene fecha lógica, y todo el diseño depende de `{{ ds }}`. Los
+  dos DAGs son `@daily` y el segundo espera el marcador de la misma fecha.
+
+## Qué mejoraría
+
+- En Composer de verdad, cargar en **BigQuery** (proveedor de Google, `MERGE` por fecha) en vez de
+  SQLite: SQLite sobre gcsfuse sirve para la demo pero no para escrituras concurrentes.
+- Para fechas de más de ~3 meses usar el endpoint de archivo histórico de Open-Meteo, así un
+  `airflow backfill` puede ir más atrás.
+- Desplegar a Composer desde GitHub Actions con **Workload Identity Federation** (sin claves) y un
+  entorno de staging antes de producción.
+- Alertas por falla (`on_failure_callback` a Slack o correo) y un SLA o *deadline* por DAG.
+- Controles de calidad con una herramienta dedicada (Great Expectations o Soda) si crecen.
