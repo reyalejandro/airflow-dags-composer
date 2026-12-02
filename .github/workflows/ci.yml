@@ -3,7 +3,9 @@ name: ci
 on:
   push:
     branches: [main]
+    paths-ignore: ["site/**", "**.md"]   # la página la publica pages.yml; no hace falta reinstalar Airflow
   pull_request:
+    paths-ignore: ["site/**", "**.md"]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +18,7 @@ concurrency:
 jobs:
   dags:
     name: Airflow ${{ matrix.airflow }} / Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -36,12 +38,22 @@ jobs:
           AIRFLOW_VERSION: ${{ matrix.airflow }}
           PYTHON: python
         run: ./run.sh
-      - name: Cambiar a la versión de Composer en la misma carpeta (AIRFLOW_VERSION=3.3.1 ./run.sh)
+      - name: Un día que no terminó falla y el reporte igual se escribe (./run.sh <hoy>)
+        if: matrix.airflow == '3.3.1'
+        env:
+          AIRFLOW_VERSION: ${{ matrix.airflow }}
+          PYTHON: python
+        run: |
+          rm -f site/latest-run.json
+          if ./run.sh "$(date -u +%F)"; then echo "::error::run.sh aceptó un pronóstico"; exit 1; fi
+          python -c "import json; r = json.load(open('site/latest-run.json'))
+          assert [c['name'] for c in r['checks'] if not c['passed']] == ['day_is_past'], r"
+      - name: Cambiar a la versión de Composer en la misma carpeta, con una fecha de hace más de 90 días
         if: matrix.airflow == '3.4.0'
         env:
           AIRFLOW_VERSION: "3.3.1"
           PYTHON: python
-        run: ./run.sh
+        run: ./run.sh 2025-11-30
       - name: Guardar datos y reporte
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

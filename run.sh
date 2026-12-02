@@ -10,16 +10,17 @@ PY="${PYTHON:-python3}"
 PYV=$("$PY" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
 DAY="${1:-$("$PY" -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(days=1)).date())')}"
 
-if [ ! -f ".venv/.airflow-${AIRFLOW_VERSION}" ]; then
+MARKER=".venv/.airflow-${AIRFLOW_VERSION}-py${PYV}"
+if [ ! -f "$MARKER" ]; then
   echo "==> Instalando Airflow ${AIRFLOW_VERSION} para Python ${PYV} (constraints oficial)"
-  # Al cambiar de versión se borra también la base de metadata: una 3.3.1 no conoce las
-  # migraciones de una 3.4.0 y `airflow db migrate` fallaría. Los datos de data/ quedan.
+  # Al cambiar de versión (de Airflow o de Python) se borra también la base de metadata: una 3.3.1
+  # no conoce las migraciones de una 3.4.0 y `airflow db migrate` fallaría. Los datos de data/ quedan.
   rm -rf .venv .airflow && "$PY" -m venv .venv
-  .venv/bin/pip install -q --upgrade pip
+  .venv/bin/pip install -q pip==26.3
   .venv/bin/pip install -q "apache-airflow==${AIRFLOW_VERSION}" \
     --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYV}.txt"
   .venv/bin/pip install -q -r requirements-dev.txt
-  touch ".venv/.airflow-${AIRFLOW_VERSION}"
+  touch "$MARKER"
 fi
 
 export PATH="$PWD/.venv/bin:$PATH"
@@ -37,9 +38,11 @@ echo "==> Ejecutando los DAGs para ${DAY}"
 airflow dags test weather_etl_daily "${DAY}"
 # Si el ETL falló no hay marcador: cortar acá en vez de dejar al sensor esperando una hora.
 test -f "$WEATHER_DATA_DIR/curated/date=${DAY}/_SUCCESS" || { echo "El ETL no terminó para ${DAY}" >&2; exit 1; }
-airflow dags test weather_quality_daily "${DAY}"
-
 REPORT="$WEATHER_DATA_DIR/reports/date=${DAY}/quality.json"
+rm -f "$REPORT"
+# Si un control falla el DAG falla, pero el reporte con el detalle igual se copia y se muestra.
+rc=0
+airflow dags test weather_quality_daily "${DAY}" || rc=$?
 cp "$REPORT" site/latest-run.json
 python - "$REPORT" <<'PY'
 import json, sys
@@ -50,3 +53,4 @@ for c in r["checks"]:
 print("  resumen:", json.dumps(r["summary"], ensure_ascii=False))
 sys.exit(0 if r["passed"] else 1)
 PY
+exit "$rc"

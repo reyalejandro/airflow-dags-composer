@@ -3,10 +3,8 @@ name: pages
 on:
   push:
     branches: [main]
-    paths:
+    paths:   # los cambios de dags/ y run.sh los prueba ci.yml; la página los toma en la corrida diaria
       - "site/**"
-      - "dags/**"
-      - "run.sh"
       - ".github/workflows/pages.yml"
   schedule:
     - cron: "30 6 * * *"   # todos los días: la Home muestra la corrida de ayer
@@ -20,8 +18,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub pausa los workflows programados tras 60 días sin actividad en el repo. Habilitar el
+  # workflow por API en cada corrida programada reinicia ese contador.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/enable"
+
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
       run: ${{ steps.run.outcome }}
@@ -55,14 +66,14 @@ jobs:
                       "url": os.environ["RUN_URL"], "at": now.isoformat(timespec="seconds")}
           p.write_text(json.dumps(r, indent=2))
           PY
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write

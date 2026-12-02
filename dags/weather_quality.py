@@ -5,8 +5,8 @@ Control de calidad de datos de la partición `{{ ds }}` que cargó `weather_etl_
 
 1. **wait_for_load**: sensor en modo `reschedule` que espera el marcador `_SUCCESS` (no ocupa un
    worker mientras espera).
-2. **check_quality**: lee el día desde SQLite, corre los controles (cantidad de filas, unicidad
-   día+hora, nulos, rangos físicos, fecha de la partición) y escribe
+2. **check_quality**: lee el día desde SQLite, corre los controles (24 filas, sin nulos, rangos
+   físicos y que el día ya haya terminado, o sea que no sea un pronóstico) y escribe
    `reports/date=<ds>/quality.json`. Si algún control falla, la tarea falla sin reintentos:
    un dato malo no se arregla reintentando.
 """

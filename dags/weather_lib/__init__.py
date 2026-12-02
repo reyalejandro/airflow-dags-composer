@@ -13,9 +13,11 @@ import os
 import sqlite3
 import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
-API_URL = "https://api.open-meteo.com/v1/forecast"
+API_URL = "https://api.open-meteo.com/v1/forecast"  # cubre unos 92 días hacia atrás
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"  # desde 1940, para fechas más viejas
 HOURLY_VARS = ("temperature_2m", "relative_humidity_2m", "precipitation", "wind_speed_10m")
 COLUMNS = ("day", "hour", "temperature_c", "humidity_pct", "precipitation_mm", "wind_kmh")
 
@@ -49,7 +51,8 @@ def build_url(day: str, latitude: float, longitude: float) -> str:
         "end_date": day,
         "timezone": "UTC",
     }
-    return f"{API_URL}?{urllib.parse.urlencode(query)}"
+    old = date.fromisoformat(day) < date.today() - timedelta(days=90)
+    return f"{ARCHIVE_URL if old else API_URL}?{urllib.parse.urlencode(query)}"
 
 
 def fetch(url: str, timeout: int = 30) -> dict:
@@ -166,9 +169,12 @@ RANGES = {
 }
 
 
-def run_checks(rows: list[dict], day: str, expected_rows: int = 24) -> list[dict]:
-    """Controles de calidad: nombre, si pasó y detalle (en inglés, lo muestra la página)."""
-    keys = [(r["day"], r["hour"]) for r in rows]
+def run_checks(rows: list[dict], day: str, today: str, expected_rows: int = 24) -> list[dict]:
+    """Controles de calidad: nombre, si pasó y detalle (en inglés, lo muestra la página).
+
+    ``rows`` sale de SQLite con clave (day, hour) y ``WHERE day = ds``: duplicados y filas de otra
+    fecha no pueden llegar, así que no se controlan. ``today`` es la fecha UTC del control.
+    """
     nulls = [f"{c}@{r['hour']}" for r in rows for c in COLUMNS if r.get(c) is None]
     out_of_range = [
         f"{c}={r[c]}@{r['hour']}"
@@ -176,19 +182,18 @@ def run_checks(rows: list[dict], day: str, expected_rows: int = 24) -> list[dict
         for c, (lo, hi) in RANGES.items()
         if r.get(c) is not None and not lo <= r[c] <= hi
     ]
-    wrong_day = [r["hour"] for r in rows if r["day"] != day]
+    past = day < today  # el día terminó: si no, la API devolvió un pronóstico
     checks = [
         ("row_count", len(rows) == expected_rows, f"{len(rows)} rows, expected {expected_rows}"),
-        ("unique_day_hour", len(keys) == len(set(keys)), f"{len(keys) - len(set(keys))} duplicates"),
         ("no_nulls", not nulls, ", ".join(nulls[:5]) or "no nulls"),
         ("values_in_range", not out_of_range, ", ".join(out_of_range[:5]) or "all values in range"),
-        ("partition_matches_ds", not wrong_day, f"{len(wrong_day)} rows from another date"),
+        ("day_is_past", past, f"ds {day}, checked on {today} UTC" + ("" if past else ": forecast")),
     ]
     return [{"name": n, "passed": bool(ok), "detail": d} for n, ok, d in checks]
 
 
 def build_report(day: str, rows: list[dict], generated_at: str) -> dict:
-    checks = run_checks(rows, day)
+    checks = run_checks(rows, day, generated_at[:10])
     return {
         "day": day,
         "generated_at": generated_at,

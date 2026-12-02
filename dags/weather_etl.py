@@ -3,8 +3,9 @@
 
 ETL diario e idempotente por fecha lógica (`{{ ds }}`):
 
-1. **extract**: baja de Open-Meteo las 24 horas del día `ds` y guarda la respuesta cruda en
-   `raw/date=<ds>/open_meteo.json`.
+1. **extract**: borra el `_SUCCESS` de una corrida anterior de esa fecha (así el sensor no acepta
+   un marcador viejo mientras esta corrida carga), baja de Open-Meteo las 24 horas del día `ds` y
+   guarda la respuesta cruda en `raw/date=<ds>/open_meteo.json`.
 2. **transform**: aplana la respuesta a filas horarias y escribe `curated/date=<ds>/hourly.csv`.
 3. **load**: borra e inserta ese día en SQLite (`weather.db`) en una transacción y deja el
    marcador `curated/date=<ds>/_SUCCESS` que espera el DAG de calidad.
@@ -44,6 +45,7 @@ from airflow.sdk import Param, dag, task
 def weather_etl_daily():
     @task
     def extract(day: str, latitude: str, longitude: str) -> str:
+        (wl.partition(wl.data_dir(), "curated", day) / "_SUCCESS").unlink(missing_ok=True)
         payload = wl.fetch(wl.build_url(day, float(latitude), float(longitude)))
         path = wl.partition(wl.data_dir(), "raw", day) / "open_meteo.json"
         wl.write_json(path, payload)

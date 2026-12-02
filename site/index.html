@@ -12,16 +12,16 @@
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 header,main,footer{max-width:960px;margin:0 auto;padding:0 16px}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:20px}
-nav a{margin-left:14px;color:var(--accent);text-decoration:none;font-weight:600}
-h1{font-size:1.7rem;margin:.2em 0}h2{margin-top:2.2em;border-bottom:1px solid var(--line);padding-bottom:.3em}
+a{color:var(--accent)}nav a{margin-left:14px;text-decoration:none;font-weight:600}
+h1{font-size:2rem;margin:.2em 0}h2{margin-top:2.2em;border-bottom:1px solid var(--line);padding-bottom:.3em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
 .muted{color:var(--muted)}code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.92em}
-pre{background:var(--code);padding:12px;border-radius:8px;overflow-x:auto}
+pre{background:var(--code);padding:12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .stat{background:var(--code);border-radius:8px;padding:10px}.stat b{display:block;font-size:1.35rem}
 ul.checks{list-style:none;padding:0;margin:0}ul.checks li{padding:4px 0}
 .pass{color:var(--ok);font-weight:700}.fail{color:var(--bad);font-weight:700}
-.table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.94rem}
+.table{overflow-x:auto}caption{text-align:left;color:var(--muted);padding-bottom:6px}table{border-collapse:collapse;width:100%;font-size:.94rem}
 th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}th{background:var(--code)}
 svg{max-width:100%;height:auto}
 .flow rect{fill:var(--card);stroke:var(--accent);stroke-width:1.5}
@@ -32,7 +32,9 @@ svg{max-width:100%;height:auto}
 .flow .step{animation:pulse 7s infinite}
 @keyframes pulse{0%,100%{stroke-width:1.5}6%{stroke-width:4}14%{stroke-width:1.5}}
 .flow.narrow{display:none}
-@media (max-width:640px){.flow.wide{display:none}.flow.narrow{display:block;margin:0 auto}}
+/* The wide diagram only below its natural 900px width would shrink its 12px text, so it switches earlier. */
+@media (max-width:965px){.flow.wide{display:none}.flow.narrow{display:block;margin:0 auto;max-width:420px}}
+.flow.narrow text{font-size:15px}.flow.narrow .lbl{font-size:14px}
 .chart{display:block;width:100%}.chart line{stroke:var(--line)}.chart polyline{fill:none;stroke:var(--accent);stroke-width:2.5}
 .chart text{fill:var(--muted);font-size:12px}
 @media (prefers-reduced-motion:reduce){.flow .step{animation:none}.flow .dot{display:none}}
@@ -48,7 +50,7 @@ svg{max-width:100%;height:auto}
 <section id="home">
   <h2>Home: latest published run</h2>
   <p><a href="https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/ci.yml/badge.svg"></a></p>
-  <p class="muted">GitHub Actions installs Apache Airflow with the official constraints file, runs both DAGs for yesterday (UTC) with <code>airflow dags test</code> and publishes the quality report the DAG wrote. It is scheduled daily at 06:30 UTC and also runs on every push that changes the DAGs or this page. The card links the run that produced it, and a failed run is published too. Below is that file, unedited.</p>
+  <p class="muted">GitHub Actions installs Apache Airflow with the official constraints file, runs both DAGs for yesterday (UTC) with <code>airflow dags test</code> and publishes the quality report the DAG wrote. It is scheduled daily at 06:30 UTC and also runs on every push that changes this page; every change to the DAGs is tested by the CI workflow. The card links the run that produced it, and a failed run is published too. Below is that file, unedited.</p>
   <div class="card" id="run"><p class="muted">Loading <code>latest-run.json</code>…</p></div>
 
   <h3>How a run flows</h3>
@@ -62,7 +64,7 @@ svg{max-width:100%;height:auto}
     <path d="M200 66H235M425 66H460M650 66H685"/>
     <text x="10" y="138" class="lbl">DAG weather_quality_daily  ·  @daily  ·  same logical date</text>
     <rect class="step" x="235" y="150" width="190" height="62" rx="8" style="animation-delay:4s"/><text x="247" y="175">wait_for_load</text><text x="247" y="195" class="lbl">sensor, mode=reschedule</text>
-    <rect class="step" x="460" y="150" width="190" height="62" rx="8" style="animation-delay:5s"/><text x="472" y="175">check_quality</text><text x="472" y="195" class="lbl">5 checks, retries=0</text>
+    <rect class="step" x="460" y="150" width="190" height="62" rx="8" style="animation-delay:5s"/><text x="472" y="175">check_quality</text><text x="472" y="195" class="lbl">4 checks, retries=0</text>
     <rect class="step" x="685" y="150" width="200" height="62" rx="8" style="animation-delay:6s"/><text x="697" y="175">quality.json</text><text x="697" y="195" class="lbl">reports/date={{ds}}/</text>
     <path d="M785 97V125H330V150M425 181H460M650 181H685"/>
     <circle class="dot" r="5"><animateMotion dur="7s" repeatCount="indefinite" path="M10 66H785V125H330V181H785"/></circle>
@@ -75,7 +77,7 @@ svg{max-width:100%;height:auto}
     <rect class="step" x="10" y="218" width="320" height="50" rx="8" style="animation-delay:3s"/><text x="22" y="238">_SUCCESS marker</text><text x="22" y="258" class="lbl">curated/date={{ds}}/_SUCCESS</text>
     <text x="10" y="292" class="lbl">weather_quality_daily · @daily · same ds</text>
     <rect class="step" x="10" y="302" width="320" height="50" rx="8" style="animation-delay:4s"/><text x="22" y="322">wait_for_load</text><text x="22" y="342" class="lbl">sensor, mode=reschedule</text>
-    <rect class="step" x="10" y="366" width="320" height="50" rx="8" style="animation-delay:5s"/><text x="22" y="386">check_quality</text><text x="22" y="406" class="lbl">5 checks, retries=0</text>
+    <rect class="step" x="10" y="366" width="320" height="50" rx="8" style="animation-delay:5s"/><text x="22" y="386">check_quality</text><text x="22" y="406" class="lbl">4 checks, retries=0</text>
     <rect class="step" x="10" y="430" width="320" height="50" rx="8" style="animation-delay:6s"/><text x="22" y="450">quality.json</text><text x="22" y="470" class="lbl">reports/date={{ds}}/</text>
     <path d="M170 76V90M170 140V154M170 204V218M330 243H340V327H330M170 352V366M170 416V430"/>
     <circle class="dot" r="5"><animateMotion dur="7s" repeatCount="indefinite" path="M170 26V243H340V327H170V480"/></circle>
@@ -89,12 +91,13 @@ svg{max-width:100%;height:auto}
   <p>Two Apache Airflow 3 DAGs written with the TaskFlow API and meant for <b>Google Cloud Composer</b>:</p>
   <ul>
     <li><b>weather_etl_daily</b>: downloads the 24 hourly values (temperature, humidity, precipitation, wind) for the logical date <code>{{ ds }}</code> from the free Open-Meteo API, flattens them with plain Python and loads them into SQLite plus date-partitioned files. Re-running a date replaces that date: it is <b>idempotent</b>.</li>
-    <li><b>weather_quality_daily</b>: waits for the load of the same date and runs five data quality checks (row count, unique day+hour, no nulls, physical ranges, partition matches <code>ds</code>). It writes a JSON report and fails loudly if a check fails.</li>
+    <li><b>weather_quality_daily</b>: waits for the load of the same date and runs four data quality checks (24 rows, no nulls, physical ranges, and the day is over so the data is not a forecast). It writes a JSON report and fails loudly if a check fails.</li>
   </ul>
   <p>The same files go to the <code>dags/</code> folder of the Composer environment bucket. Inside the tasks only the Python standard library and <code>pendulum</code> (which Airflow itself depends on) are used, so nothing extra has to be installed in Composer.</p>
 
   <h3>Architecture</h3>
-  <div class="table"><table>
+  <div class="table" tabindex="0" role="region" aria-label="Local / CI versus Cloud Composer"><table>
+    <caption>Where each piece runs locally and in Cloud Composer</caption>
     <tr><th></th><th>Local / CI</th><th>Cloud Composer</th></tr>
     <tr><td>Scheduler</td><td><code>airflow dags test</code> (one run in-process) via <code>./run.sh</code></td><td>Managed Airflow scheduler, <code>@daily</code></td></tr>
     <tr><td>DAG code</td><td><code>dags/</code> in this repo</td><td><code>gs://&lt;env-bucket&gt;/dags/</code> (same files)</td></tr>
@@ -103,7 +106,8 @@ svg{max-width:100%;height:auto}
   </table></div>
 
   <h3>Tools</h3>
-  <div class="table"><table>
+  <div class="table" tabindex="0" role="region" aria-label="Tools"><table>
+    <caption>Each tool, what it does in this repo and why</caption>
     <tr><th>Tool</th><th>What it is</th><th>What it does here</th><th>Why it matters</th></tr>
     <tr><td>Apache Airflow 3</td><td>Workflow orchestrator: pipelines as Python DAGs</td><td>Schedules the two DAGs, retries, templating, sensors</td><td>Industry standard to run batch data pipelines on a schedule</td></tr>
     <tr><td>TaskFlow API (<code>airflow.sdk</code>)</td><td>Decorators <code>@dag</code>, <code>@task</code>, <code>@task.sensor</code></td><td>Turns plain functions into tasks; return values travel as XCom</td><td>Less boilerplate than classic operators</td></tr>
@@ -113,10 +117,10 @@ svg{max-width:100%;height:auto}
     <tr><td>Google Cloud Composer</td><td>Managed Airflow on Google Cloud</td><td>Target runtime; deploy = copy <code>dags/</code> to the bucket</td><td>No servers to run for the scheduler</td></tr>
     <tr><td>Cloud Storage (gcsfuse)</td><td>Bucket mounted as a folder in Composer</td><td><code>data/</code> folder receives raw, curated and reports</td><td>Same file paths locally and in the cloud</td></tr>
     <tr><td><code>gcloud</code> CLI</td><td>Google Cloud command line</td><td>Documented commands to find the environment bucket and sync <code>dags/</code></td><td>Deploy without the web console</td></tr>
-    <tr><td>Open-Meteo API</td><td>Free public weather API, no key</td><td>Source of the hourly data</td><td>Stable source, no secrets needed</td></tr>
+    <tr><td>Open-Meteo API</td><td>Free public weather API, no key</td><td>Source of the hourly data: forecast endpoint for the last 90 days, archive endpoint for older dates</td><td>Stable source, no secrets needed</td></tr>
     <tr><td>Python stdlib (urllib, csv, json, sqlite3)</td><td>Built-in libraries</td><td>Extract, transform, load and checks</td><td>Zero extra dependencies in Composer</td></tr>
     <tr><td>SQLite</td><td>Embedded SQL database in a file</td><td>Local destination table <code>hourly_weather</code></td><td>Real SQL with transactions, nothing to install</td></tr>
-    <tr><td>pytest</td><td>Python test framework</td><td>DagBag load, no cycles, tags/owners, unit tests</td><td>Catches broken DAGs before they reach Composer</td></tr>
+    <tr><td>pytest</td><td>Python test framework</td><td>DagBag load (a cycle fails it), tags, owners, retries, unit tests</td><td>Catches broken DAGs before they reach Composer</td></tr>
     <tr><td>Ruff</td><td>Fast Python linter</td><td>Lints <code>dags/</code> and <code>tests/</code></td><td>Style and bug patterns caught in seconds</td></tr>
     <tr><td>GitHub Actions</td><td>CI/CD service of GitHub</td><td>Matrix CI (Airflow 3.3.1 and 3.4.0) and this page, daily</td><td>Every push is tested end to end</td></tr>
     <tr><td>GitHub Pages</td><td>Static hosting</td><td>Serves this page and the last run report</td><td>Free, public demo</td></tr>
@@ -126,15 +130,16 @@ svg{max-width:100%;height:auto}
   </table></div>
 
   <h3>Methodologies and practices</h3>
-  <div class="table"><table>
+  <div class="table" tabindex="0" role="region" aria-label="Methodologies and practices"><table>
+    <caption>Each practice and how this repo applies it</caption>
     <tr><th>Practice</th><th>How it is applied</th></tr>
     <tr><td>Idempotent pipelines</td><td>Each run owns one date: files are overwritten atomically and SQLite does DELETE+INSERT of that day in one transaction. Tested by loading twice.</td></tr>
     <tr><td>Date partitioning (Hive style)</td><td><code>raw/</code>, <code>curated/</code> and <code>reports/</code> use <code>date=YYYY-MM-DD</code> folders.</td></tr>
     <tr><td>Data quality as code</td><td>Checks live in Python, are unit tested and gate the run.</td></tr>
     <tr><td>Fail fast vs retry</td><td>Network tasks retry 3 times with exponential backoff; quality checks have 0 retries.</td></tr>
-    <tr><td>DAG integrity testing</td><td>pytest loads the DagBag and checks import errors, cycles, tags and owners.</td></tr>
+    <tr><td>DAG integrity testing</td><td>pytest loads the DagBag (import errors and cycles fail the load) and checks tags, owners and retries.</td></tr>
     <tr><td>Shift-left / CI</td><td>Lint, tests and a real run on every push, against the Composer Airflow version too.</td></tr>
-    <tr><td>Supply-chain hygiene</td><td>Official Airflow constraints file, pinned dev tools, GitHub Actions pinned by commit SHA, least-privilege permissions.</td></tr>
+    <tr><td>Supply-chain hygiene</td><td>Official Airflow constraints file, pinned pip and dev tools, GitHub Actions pinned by commit SHA, least-privilege permissions.</td></tr>
     <tr><td>Environment parity / 12-factor config</td><td>Same code locally and in Composer; the data folder can be overridden with <code>WEATHER_DATA_DIR</code>.</td></tr>
     <tr><td>Documentation as code</td><td><code>doc_md</code> on each DAG (shown in the Airflow UI), README with a Mermaid diagram, and this page built by CI.</td></tr>
     <tr><td>Trunk-based development</td><td>Small commits straight to <code>main</code>, each one checked by CI.</td></tr>
@@ -143,10 +148,11 @@ svg{max-width:100%;height:auto}
   <h3>Run it</h3>
   <pre>git clone https://github.com/reyalejandro/airflow-dags-composer
 cd airflow-dags-composer
-./run.sh            # or ./run.sh 2026-11-30</pre>
-  <p class="muted">Needs Linux, macOS or WSL with Python 3.11–3.13. Airflow does not run natively on Windows.</p>
+./run.sh            # or any past date: ./run.sh 2025-11-30</pre>
+  <p class="muted">Needs Linux, macOS or WSL with Python 3.11–3.13 and internet access. On Debian, Ubuntu or WSL install the venv module first: <code>sudo apt install python3-venv</code>. Airflow does not run natively on Windows.</p>
   <p>Deploy to Composer (copy <code>dags/</code> to the environment bucket; not tested against a live environment):</p>
-  <pre>DAGS=$(gcloud composer environments describe ENV --location REGION   --format="value(config.dagGcsPrefix)")
+  <pre>DAGS=$(gcloud composer environments describe ENV --location REGION \
+  --format="value(config.dagGcsPrefix)")
 gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
   <p>Source, full documentation (Spanish) and CI: <a href="https://github.com/reyalejandro/airflow-dags-composer">github.com/reyalejandro/airflow-dags-composer</a></p>
 </section>
@@ -155,23 +161,35 @@ gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
 <script>
 (function(){
   var el=document.getElementById('run');
-  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  // Builds nodes from the report with textContent only: nothing in latest-run.json is parsed as HTML.
+  function h(tag,attrs,kids,svg){
+    var n=svg?document.createElementNS('http://www.w3.org/2000/svg',tag):document.createElement(tag);
+    for(var k in attrs)n.setAttribute(k,attrs[k]);
+    (kids||[]).forEach(function(c){n.append(typeof c==='object'?c:String(c))});
+    return n;
+  }
+  function show(nodes){el.replaceChildren.apply(el,nodes)}
   fetch('latest-run.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(r){
-    var run=r.run||{},ev={schedule:'scheduled',push:'push',workflow_dispatch:'manual'};
-    var meta=run.url?' · <a href="'+esc(run.url)+'">'+esc(ev[run.event]||run.event)+' run</a>':'';
+    var run=r.run||{},ev={schedule:'scheduled',push:'push',workflow_dispatch:'manual'},out=[];
     var age=run.at?(Date.now()-Date.parse(run.at))/864e5:0;
-    var stale=age>2?'<p class="fail">This report is '+Math.floor(age)+' days old. The daily schedule may be paused (GitHub pauses scheduled workflows after 60 days without repository activity).</p>':'';
-    if(r.error){el.innerHTML=stale+'<p><b>Logical date (ds): '+esc(r.day)+'</b> · overall: <span class="fail">FAILED</span>'+meta+'</p><p class="muted">'+esc(r.error)+'</p>';return}
-    var s=r.summary,h=r.hourly||[];
+    if(age>2)out.push(h('p',{class:'fail'},['This report is '+Math.floor(age)+' days old. The daily schedule may be paused (GitHub pauses scheduled workflows after 60 days without repository activity).']));
+    var head=[h('b',{},['Logical date (ds): '+r.day]),' · Buenos Aires · overall: ',h('span',{class:r.passed?'pass':'fail'},[r.passed?'PASSED':'FAILED'])];
+    if(r.generated_at)head.push(' · ',h('span',{class:'muted'},['generated '+r.generated_at]));
+    if(/^https:\/\/github\.com\//.test(run.url||''))head.push(' · ',h('a',{href:run.url},[(ev[run.event]||run.event)+' run']));
+    out.push(h('p',{},head));
+    if(r.error){out.push(h('p',{class:'muted'},[r.error]));return show(out)}
+    var s=r.summary,hr=r.hourly||[];
+    out.push(h('div',{class:'grid'},[['Rows',s.rows],['Min °C',s.temperature_min_c],['Max °C',s.temperature_max_c],['Avg °C',s.temperature_avg_c],['Rain mm',s.precipitation_total_mm],['Max wind km/h',s.wind_max_kmh]].map(function(x){return h('div',{class:'stat'},[x[0],h('b',{},[x[1]])])})));
     // Chart drawn at the card's real width so its 12px labels stay 12px on phones too.
-    var t=h.map(function(x){return x.temperature_c}),mn=Math.min.apply(null,t),mx=Math.max.apply(null,t),W=Math.max(280,Math.min(el.clientWidth-34,900)),H=160,P=28;
-    var pts=h.map(function(x,i){return (P+i*(W-2*P)/Math.max(h.length-1,1)).toFixed(1)+','+(H-P-(x.temperature_c-mn)*(H-2*P)/Math.max(mx-mn,1)).toFixed(1)}).join(' ');
-    var checks=r.checks.map(function(c){return '<li><span class="'+(c.passed?'pass">PASS':'fail">FAIL')+'</span> <code>'+esc(c.name)+'</code> <span class="muted">'+esc(c.detail)+'</span></li>'}).join('');
-    el.innerHTML=stale+'<p><b>Logical date (ds): '+esc(r.day)+'</b> · Buenos Aires · overall: '+(r.passed?'<span class="pass">PASSED</span>':'<span class="fail">FAILED</span>')+' · <span class="muted">generated '+esc(r.generated_at)+'</span>'+meta+'</p>'+
-    '<div class="grid"><div class="stat">Rows<b>'+s.rows+'</b></div><div class="stat">Min °C<b>'+s.temperature_min_c+'</b></div><div class="stat">Max °C<b>'+s.temperature_max_c+'</b></div><div class="stat">Avg °C<b>'+s.temperature_avg_c+'</b></div><div class="stat">Rain mm<b>'+s.precipitation_total_mm+'</b></div><div class="stat">Max wind km/h<b>'+s.wind_max_kmh+'</b></div></div>'+
-    '<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Hourly temperature"><line x1="'+P+'" y1="'+(H-P)+'" x2="'+(W-P)+'" y2="'+(H-P)+'"/><polyline points="'+pts+'"/><text x="'+P+'" y="'+(H-8)+'">00h UTC</text><text x="'+(W-P-40)+'" y="'+(H-8)+'">23h UTC</text><text x="2" y="'+(P)+'">'+mx+'°</text><text x="2" y="'+(H-P)+'">'+mn+'°</text></svg>'+
-    '<ul class="checks">'+checks+'</ul>';
-  }).catch(function(){el.innerHTML='<p class="muted">No run report published yet. Run <code>./run.sh</code> or check the CI artifacts.</p>'});
+    var t=hr.map(function(x){return x.temperature_c}),mn=Math.min.apply(null,t),mx=Math.max.apply(null,t),W=Math.max(280,Math.min(el.clientWidth-34,900)),H=160,P=28;
+    var pts=hr.map(function(x,i){return (P+i*(W-2*P)/Math.max(hr.length-1,1)).toFixed(1)+','+(H-P-(x.temperature_c-mn)*(H-2*P)/Math.max(mx-mn,1)).toFixed(1)}).join(' ');
+    out.push(h('svg',{class:'chart',viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Hourly temperature'},[
+      h('line',{x1:P,y1:H-P,x2:W-P,y2:H-P},[],1),h('polyline',{points:pts},[],1),
+      h('text',{x:P,y:H-8},['00h UTC'],1),h('text',{x:W-P-40,y:H-8},['23h UTC'],1),
+      h('text',{x:2,y:P},[mx+'°'],1),h('text',{x:2,y:H-P},[mn+'°'],1)],1));
+    out.push(h('ul',{class:'checks'},r.checks.map(function(c){return h('li',{},[h('span',{class:c.passed?'pass':'fail'},[c.passed?'PASS':'FAIL']),' ',h('code',{},[c.name]),' ',h('span',{class:'muted'},[c.detail])])})));
+    show(out);
+  }).catch(function(){show([h('p',{class:'muted'},['No run report published yet. Run ',h('code',{},['./run.sh']),' or check the CI artifacts.'])])});
 })();
 </script>
 </body>

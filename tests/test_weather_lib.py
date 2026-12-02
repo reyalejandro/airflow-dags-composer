@@ -1,6 +1,7 @@
 """Pruebas unitarias de extracción, transformación, carga y controles (sin red ni scheduler)."""
 
 import json
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ import weather_lib as wl
 
 FIXTURE = Path(__file__).parent / "fixtures" / "open_meteo_2026-11-30.json"
 DAY = "2026-11-30"
+CHECKED_ON = "2026-12-01"
 
 
 @pytest.fixture
@@ -21,10 +23,17 @@ def rows(payload):
 
 
 def test_build_url_pins_the_logical_date():
-    url = wl.build_url(DAY, -34.61, -58.38)
+    yesterday = str(date.today() - timedelta(days=1))
+    url = wl.build_url(yesterday, -34.61, -58.38)
     assert url.startswith(wl.API_URL)
-    assert f"start_date={DAY}" in url and f"end_date={DAY}" in url
+    assert f"start_date={yesterday}" in url and f"end_date={yesterday}" in url
     assert "timezone=UTC" in url
+
+
+def test_build_url_uses_archive_for_old_dates():
+    # el endpoint de pronóstico sólo cubre ~92 días hacia atrás y responde 400 para fechas viejas
+    old = str(date.today() - timedelta(days=91))
+    assert wl.build_url(old, -34.61, -58.38).startswith(wl.ARCHIVE_URL + "?")
 
 
 def test_parse_hourly_gives_24_flat_rows(rows):
@@ -82,23 +91,28 @@ def test_write_json_overwrites_partition(tmp_path):
 
 
 def test_checks_pass_on_real_data(rows):
-    assert all(c["passed"] for c in wl.run_checks(rows, DAY))
+    assert all(c["passed"] for c in wl.run_checks(rows, DAY, CHECKED_ON))
 
 
 @pytest.mark.parametrize(
     "mutate, failing",
     [
         (lambda r: r.pop(), "row_count"),
-        (lambda r: r.append(dict(r[0])), "unique_day_hour"),
         (lambda r: r[3].update(temperature_c=None), "no_nulls"),
         (lambda r: r[5].update(humidity_pct=140), "values_in_range"),
-        (lambda r: r[0].update(day="2026-11-29"), "partition_matches_ds"),
     ],
 )
 def test_each_check_catches_its_problem(rows, mutate, failing):
     mutate(rows)
-    failed = {c["name"] for c in wl.run_checks(rows, DAY) if not c["passed"]}
-    assert failing in failed
+    failed = {c["name"] for c in wl.run_checks(rows, DAY, CHECKED_ON) if not c["passed"]}
+    assert failed == {failing}
+
+
+@pytest.mark.parametrize("checked_on", [DAY, "2026-11-29"])
+def test_forecast_day_fails(rows, checked_on):
+    # pedir hoy o una fecha futura trae un pronóstico de la API, no datos del día
+    failed = {c["name"] for c in wl.run_checks(rows, DAY, checked_on) if not c["passed"]}
+    assert failed == {"day_is_past"}
 
 
 def test_report_shape(rows):
