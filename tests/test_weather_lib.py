@@ -1,6 +1,7 @@
 """Pruebas unitarias de extracción, transformación, carga y controles (sin red ni scheduler)."""
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -120,3 +121,10 @@ def test_report_shape(rows):
     assert report["passed"] is True
     assert report["summary"]["rows"] == 24
     assert len(report["hourly"]) == 24
+
+
+@pytest.mark.parametrize("checked_on", [CHECKED_ON, DAY])
+def test_report_has_no_dates(rows, checked_on):
+    # el reporte se publica tal cual en la página (site/latest-run.json): sin fechas ni horas
+    report = wl.build_report(DAY, rows, checked_on + "T06:30:00Z")
+    assert not re.search(r"\d{4}-\d\d-\d\d|\d\d:\d\d", json.dumps(report)), report

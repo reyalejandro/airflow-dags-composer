@@ -187,16 +187,15 @@ def run_checks(rows: list[dict], day: str, today: str, expected_rows: int = 24) 
         ("row_count", len(rows) == expected_rows, f"{len(rows)} rows, expected {expected_rows}"),
         ("no_nulls", not nulls, ", ".join(nulls[:5]) or "no nulls"),
         ("values_in_range", not out_of_range, ", ".join(out_of_range[:5]) or "all values in range"),
-        ("day_is_past", past, f"ds {day}, checked on {today} UTC" + ("" if past else ": forecast")),
+        ("day_is_past", past, "the day is over" if past else "the day is not over yet: forecast"),
     ]
     return [{"name": n, "passed": bool(ok), "detail": d} for n, ok, d in checks]
 
 
-def build_report(day: str, rows: list[dict], generated_at: str) -> dict:
-    checks = run_checks(rows, day, generated_at[:10])
+def build_report(day: str, rows: list[dict], now: str) -> dict:
+    """Reporte sin fechas ni horas: la página lo publica tal cual (la fecha ya está en la ruta)."""
+    checks = run_checks(rows, day, now[:10])
     return {
-        "day": day,
-        "generated_at": generated_at,
         "passed": all(c["passed"] for c in checks),
         "checks": checks,
         "summary": summarize(rows),

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Airflow DAGs for Composer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230b6bcb'/%3E%3C/svg%3E">
 <meta name="description" content="Apache Airflow 3 DAGs for Google Cloud Composer: an idempotent daily ETL and a data quality DAG, run for real every day by GitHub Actions.">
 <style>
 :root{--bg:#f7f8fa;--fg:#17202a;--muted:#5b6673;--card:#fff;--line:#dde2e8;--accent:#0b6bcb;--ok:#14804a;--bad:#c0392b;--code:#eef1f5}
@@ -11,8 +12,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 header,main,footer{max-width:960px;margin:0 auto;padding:0 16px}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:20px}
-a{color:var(--accent)}nav a{margin-left:14px;text-decoration:none;font-weight:600}
+a{color:var(--accent)}nav{display:flex;flex-wrap:wrap;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+nav a{text-decoration:none;font-weight:600}nav .brand{margin-right:auto;color:var(--fg)}
 h1{font-size:2rem;margin:.2em 0}h2{margin-top:2.2em;border-bottom:1px solid var(--line);padding-bottom:.3em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
 .muted{color:var(--muted)}code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.92em}
@@ -42,15 +43,15 @@ svg{max-width:100%;height:auto}
 </head>
 <body>
 <header>
-  <div><h1>Airflow DAGs for Cloud Composer</h1>
-  <span class="muted">Daily weather ETL + data quality. Runs locally and in CI; the same files are ready to copy to Composer (not tested on a live environment).</span></div>
-  <nav><a href="#home">Home</a><a href="#about">About</a><a href="https://github.com/reyalejandro/airflow-dags-composer">GitHub</a></nav>
+  <nav><a class="brand" href="#home">airflow-dags-composer</a><a href="#home">Home</a><a href="#about">About</a><a href="https://github.com/reyalejandro/airflow-dags-composer">GitHub</a></nav>
+  <h1>Airflow DAGs for Cloud Composer</h1>
+  <p class="muted">Daily weather ETL + data quality. Runs locally and in CI; the same files are ready to copy to Composer (not tested on a live environment).</p>
 </header>
 <main>
 <section id="home">
   <h2>Home: latest published run</h2>
   <p><a href="https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/ci.yml/badge.svg"></a></p>
-  <p class="muted">GitHub Actions installs Apache Airflow with the official constraints file, runs both DAGs for yesterday (UTC) with <code>airflow dags test</code> and publishes the quality report the DAG wrote. It is scheduled daily at 06:30 UTC and also runs on every push that changes this page; every change to the DAGs is tested by the CI workflow. The card links the run that produced it, and a failed run is published too. Below is that file, unedited.</p>
+  <p class="muted">GitHub Actions installs Apache Airflow with the official constraints file, runs both DAGs for yesterday (UTC) with <code>airflow dags test</code> and publishes the quality report the DAG wrote. It is scheduled daily at 06:30 UTC and also runs on every push that changes this page; every change to the DAGs is tested by the CI workflow. The card links the run that produced it, and a failed run is published too. Below is a rendering of that file; the raw JSON is <a href="latest-run.json">latest-run.json</a>.</p>
   <div class="card" id="run"><p class="muted">Loading <code>latest-run.json</code>…</p></div>
 
   <h3>How a run flows</h3>
@@ -113,7 +114,7 @@ svg{max-width:100%;height:auto}
     <tr><td>TaskFlow API (<code>airflow.sdk</code>)</td><td>Decorators <code>@dag</code>, <code>@task</code>, <code>@task.sensor</code></td><td>Turns plain functions into tasks; return values travel as XCom</td><td>Less boilerplate than classic operators</td></tr>
     <tr><td>Jinja templates</td><td>Template engine Airflow renders before each task</td><td><code>{{ ds }}</code> and <code>{{ params.latitude }}</code> become the run's date and location</td><td>One code path for every date, backfills included</td></tr>
     <tr><td>Official Airflow constraints file</td><td>List of exact dependency versions tested by Apache for each Airflow + Python version</td><td><code>run.sh</code> installs Airflow with <code>constraints-&lt;version&gt;/constraints-&lt;python&gt;.txt</code></td><td>Reproducible installs without dependency clashes</td></tr>
-    <tr><td>pendulum</td><td>Timezone-aware date/time library; an Airflow dependency</td><td>DAG <code>start_date</code> in UTC and the report's <code>generated_at</code> timestamp</td><td>Correct UTC dates without installing anything extra</td></tr>
+    <tr><td>pendulum</td><td>Timezone-aware date/time library; an Airflow dependency</td><td>DAG <code>start_date</code> in UTC and the UTC "today" the <code>day_is_past</code> check compares against</td><td>Correct UTC dates without installing anything extra</td></tr>
     <tr><td>Google Cloud Composer</td><td>Managed Airflow on Google Cloud</td><td>Target runtime; deploy = copy <code>dags/</code> to the bucket</td><td>No servers to run for the scheduler</td></tr>
     <tr><td>Cloud Storage (gcsfuse)</td><td>Bucket mounted as a folder in Composer</td><td><code>data/</code> folder receives raw, curated and reports</td><td>Same file paths locally and in the cloud</td></tr>
     <tr><td><code>gcloud</code> CLI</td><td>Google Cloud command line</td><td>Documented commands to find the environment bucket and sync <code>dags/</code></td><td>Deploy without the web console</td></tr>
@@ -154,7 +155,7 @@ cd airflow-dags-composer
   <pre>DAGS=$(gcloud composer environments describe ENV --location REGION \
   --format="value(config.dagGcsPrefix)")
 gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
-  <p>Source, full documentation (Spanish) and CI: <a href="https://github.com/reyalejandro/airflow-dags-composer">github.com/reyalejandro/airflow-dags-composer</a></p>
+  <p>Source, full documentation (Spanish) and CI: <a hreflang="es" href="https://github.com/reyalejandro/airflow-dags-composer">github.com/reyalejandro/airflow-dags-composer</a></p>
 </section>
 </main>
 <footer><p class="muted">Built by Alejandro Rey.</p></footer>
@@ -169,9 +170,9 @@ gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
     return n;
   }
   function show(nodes){el.replaceChildren.apply(el,nodes)}
-  fetch('latest-run.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(r){
+  var age=0;
+  fetch('latest-run.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;var lm=Date.parse(r.headers.get('Last-Modified'));if(lm)age=(Date.now()-lm)/864e5;return r.json()}).then(function(r){
     var run=r.run||{},ev={schedule:'scheduled',push:'push',workflow_dispatch:'manual'},out=[];
-    var age=run.at?(Date.now()-Date.parse(run.at))/864e5:0;
     if(age>2)out.push(h('p',{class:'fail'},['This report is '+Math.floor(age)+' days old. The daily schedule may be paused (GitHub pauses scheduled workflows after 60 days without repository activity).']));
     var head=[h('b',{},['Latest daily load']),' · Buenos Aires · overall: ',h('span',{class:r.passed?'pass':'fail'},[r.passed?'PASSED':'FAILED'])];
     if(/^https:\/\/github\.com\//.test(run.url||''))head.push(' · ',h('a',{href:run.url},[(ev[run.event]||run.event)+' run']));
@@ -186,7 +187,7 @@ gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
       h('line',{x1:P,y1:H-P,x2:W-P,y2:H-P},[],1),h('polyline',{points:pts},[],1),
       h('text',{x:P,y:H-8},['00h UTC'],1),h('text',{x:W-P-40,y:H-8},['23h UTC'],1),
       h('text',{x:2,y:P},[mx+'°'],1),h('text',{x:2,y:H-P},[mn+'°'],1)],1));
-    out.push(h('ul',{class:'checks'},r.checks.map(function(c){return h('li',{},[h('span',{class:c.passed?'pass':'fail'},[c.passed?'PASS':'FAIL']),' ',h('code',{},[c.name]),' ',h('span',{class:'muted'},[String(c.detail).replace(/ds \S+, checked on \S+ UTC/,'previous day\'s partition').replace(/\b20[2-9]\d-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?(?: UTC)?)?/g,'')])])})));
+    out.push(h('ul',{class:'checks'},r.checks.map(function(c){return h('li',{},[h('span',{class:c.passed?'pass':'fail'},[c.passed?'PASS':'FAIL']),' ',h('code',{},[c.name]),' ',h('span',{class:'muted'},[c.detail])])})));
     show(out);
   }).catch(function(){show([h('p',{class:'muted'},['No run report published yet. Run ',h('code',{},['./run.sh']),' or check the CI artifacts.'])])});
 })();

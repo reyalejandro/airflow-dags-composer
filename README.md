@@ -242,7 +242,7 @@ Cada concepto, con dónde aparece en este repo.
 | `gcloud` CLI | Línea de comandos de Google Cloud | Comandos documentados para obtener el bucket y sincronizar `dags/` | Desplegar sin consola web |
 | Open-Meteo API | API pública de clima, gratis y sin clave | Fuente de los datos horarios: endpoint de pronóstico para los últimos 90 días y de archivo histórico para fechas anteriores | Fuente estable sin secretos que manejar |
 | Python (urllib, csv, json, sqlite3) | Biblioteca estándar de Python | Extraer, transformar, cargar, controlar y reportar | Cero dependencias extra en Composer |
-| pendulum | Biblioteca de fechas con zona horaria; dependencia del propio Airflow | `start_date` de los DAGs en UTC y la marca `generated_at` del reporte (`pendulum.now("UTC")`) | Fechas UTC correctas sin instalar nada aparte |
+| pendulum | Biblioteca de fechas con zona horaria; dependencia del propio Airflow | `start_date` de los DAGs en UTC y el «hoy» UTC con el que se compara `day_is_past` (`pendulum.now("UTC")`) | Fechas UTC correctas sin instalar nada aparte |
 | pip + venv | Instalador de paquetes y entornos virtuales de Python | `run.sh` crea `.venv` e instala Airflow, pytest y Ruff ahí | Instalación aislada que no toca el Python del sistema |
 | SQLite | Base SQL embebida en un archivo | Tabla destino `hourly_weather` con clave `(day, hour)` | SQL real con transacciones sin instalar un servidor |
 | pytest | Framework de pruebas de Python | Integridad del DagBag y pruebas unitarias | Detectar un DAG roto antes de que llegue a Composer |
@@ -261,7 +261,7 @@ Cada concepto, con dónde aparece en este repo.
 | Pruebas de integridad de DAGs | pytest carga el DagBag y revisa errores de importación, ciclos, tags y owners. |
 | Shift-left / integración continua | Lint, pruebas y una corrida real en cada push, también con la versión de Airflow de Composer. |
 | Paridad de entornos y configuración por entorno (12-factor) | El mismo código en local y en Composer; la carpeta de datos se cambia con `WEATHER_DATA_DIR`. |
-| Higiene de la cadena de suministro | Constraints oficial, `pip` y herramientas de desarrollo con versión fija, acciones de GitHub fijadas por SHA, permisos mínimos en los workflows. |
+| Higiene de la cadena de suministro | Constraints oficial, `pip` y herramientas de desarrollo con versión fija, acciones de GitHub fijadas por SHA, `persist-credentials: false` en el checkout y permisos mínimos en los workflows. Se fija la versión de cada paquete pero no su hash: el constraints oficial no trae hashes y mantenerlos a mano para todo Airflow no se sostiene (`ansible-nginx-endurecido`, con pocas dependencias, sí usa `--require-hashes`). |
 | Documentación como código | `doc_md` en cada DAG (se ve en la UI de Airflow), README con Mermaid y página generada por el CI. |
 | Trunk-based development | Commits chicos directo a `main`, cada uno validado por el CI. |
 

@@ -30,6 +30,8 @@ jobs:
             python: "3.12"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
@@ -37,7 +39,12 @@ jobs:
         env:
           AIRFLOW_VERSION: ${{ matrix.airflow }}
           PYTHON: python
-        run: ./run.sh
+        run: |
+          ./run.sh
+          # site/latest-run.json se publica tal cual: sin fechas ni horas
+          if grep -E '[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}:[0-9]{2}' site/latest-run.json; then
+            echo "::error::latest-run.json tiene fechas u horas"; exit 1
+          fi
       - name: Un día que no terminó falla y el reporte igual se escribe (./run.sh <hoy>)
         if: matrix.airflow == '3.3.1'
         env:

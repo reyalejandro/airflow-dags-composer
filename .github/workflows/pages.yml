@@ -38,6 +38,8 @@ jobs:
       run: ${{ steps.run.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -56,14 +58,12 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python - <<'PY'
-          import datetime as d, json, os, pathlib
+          import json, os, pathlib
           p = pathlib.Path("site/latest-run.json")
-          now = d.datetime.now(d.timezone.utc)
-          r = json.loads(p.read_text()) if p.exists() else {
-              "day": str((now - d.timedelta(days=1)).date()), "passed": False,
+          r = json.loads(p.read_text()) if p.exists() else {"passed": False,
               "error": "The run failed before the quality report was written. See the workflow logs."}
           r["run"] = {"outcome": os.environ["OUTCOME"], "event": os.environ["EVENT"],
-                      "url": os.environ["RUN_URL"], "at": now.isoformat(timespec="seconds")}
+                      "url": os.environ["RUN_URL"]}
           p.write_text(json.dumps(r, indent=2))
           PY
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

@@ -16,6 +16,9 @@ if [ ! -f "$MARKER" ]; then
   # Al cambiar de versión (de Airflow o de Python) se borra también la base de metadata: una 3.3.1
   # no conoce las migraciones de una 3.4.0 y `airflow db migrate` fallaría. Los datos de data/ quedan.
   rm -rf .venv .airflow && "$PY" -m venv .venv
+  # Sin --require-hashes (a diferencia de ansible-nginx-endurecido): el constraints oficial fija la
+  # versión de cientos de paquetes pero no trae hashes, y mantener a mano los hashes de todo Airflow
+  # para dos versiones y dos Pythons no se sostiene. Lo que se fija es la versión, no el archivo.
   .venv/bin/pip install -q pip==26.3
   .venv/bin/pip install -q "apache-airflow==${AIRFLOW_VERSION}" \
     --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYV}.txt"
@@ -44,10 +47,10 @@ rm -f "$REPORT"
 rc=0
 airflow dags test weather_quality_daily "${DAY}" || rc=$?
 cp "$REPORT" site/latest-run.json
-python - "$REPORT" <<'PY'
+python - "$REPORT" "$DAY" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
-print(f"\n==> Reporte de calidad {r['day']}: {'OK' if r['passed'] else 'FALLÓ'}")
+print(f"\n==> Reporte de calidad {sys.argv[2]}: {'OK' if r['passed'] else 'FALLÓ'}")
 for c in r["checks"]:
     print(f"  [{'x' if c['passed'] else ' '}] {c['name']}: {c['detail']}")
 print("  resumen:", json.dumps(r["summary"], ensure_ascii=False))

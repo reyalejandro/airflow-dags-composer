@@ -121,7 +121,7 @@ Salida esperada (tomada de un log real del CI; la primera vez la instalación ta
 ==> Instalando Airflow 3.3.1 para Python 3.11 (constraints oficial)
 ==> Lint y pruebas
 All checks passed!
-23 passed, 2 warnings in 1.28s
+25 passed, 2 warnings in 1.28s
 ==> Ejecutando los DAGs para 2026-12-01
 ... (logs de Airflow: extract, transform, load y check_quality en success)
 
@@ -129,7 +129,7 @@ All checks passed!
   [x] row_count: 24 rows, expected 24
   [x] no_nulls: no nulls
   [x] values_in_range: all values in range
-  [x] day_is_past: ds 2026-12-01, checked on 2026-12-02 UTC
+  [x] day_is_past: the day is over
   resumen: {"rows": 24, "temperature_min_c": 21.3, ...}
 ```
 
