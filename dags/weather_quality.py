@@ -23,7 +23,9 @@ from airflow.sdk import PokeReturnValue, dag, task
 @dag(
     dag_id="weather_quality_daily",
     schedule="@daily",
-    start_date=pendulum.datetime(2026, 11, 1, tz="UTC"),
+    # Una fecha lógica anterior a start_date no corre ninguna tarea (y la corrida sale "success"):
+    # 1940 es el inicio del archivo de Open-Meteo. Con catchup=False no se rellena nada solo.
+    start_date=pendulum.datetime(1940, 1, 1, tz="UTC"),
     catchup=False,
     max_active_runs=1,
     default_args={"owner": "alejandro.rey", "retries": 1, "retry_delay": timedelta(minutes=1)},

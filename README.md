@@ -91,6 +91,8 @@ ayer (UTC), y muestra el reporte de calidad. Para probar la versión de Composer
 `.venv` y la base de metadata de `.airflow/`; el CI prueba justo ese cambio de 3.4.0 a 3.3.1 en la misma carpeta). Los
 datos quedan en `data/weather/` y la metadata de Airflow en `.airflow/` (ambos ignorados por git).
 Si un control falla, `run.sh` igual muestra y copia el reporte con el detalle y termina con error.
+Los DAGs tienen `start_date` en 1940 (inicio del archivo de Open-Meteo): Airflow no corre ninguna
+tarea para una fecha anterior a `start_date`, y con `catchup=False` no rellena fechas viejas por su cuenta.
 
 Para ver la UI de Airflow con los DAGs: `source .venv/bin/activate && AIRFLOW_HOME=$PWD/.airflow
 AIRFLOW__CORE__DAGS_FOLDER=$PWD/dags airflow standalone` y abrir http://localhost:8080.
@@ -220,6 +222,9 @@ contra la misma versión de Airflow y Python que usa Composer.
 - **El diagrama no se leía en el celular.** El SVG de 900 de ancho quedaba con letra de ~4 px en una
   pantalla de 375 px. Agregué una versión vertical para pantallas angostas y el gráfico de
   temperatura se dibuja al ancho real de la tarjeta.
+- **Una fecha vieja "corría" sin hacer nada.** Al probar `./run.sh 2025-11-30` en el CI, Airflow
+  marcó la corrida como exitosa sin ejecutar ninguna tarea: la fecha era anterior al `start_date`
+  (01/11/2026). El corte de `run.sh` por falta de `_SUCCESS` lo detectó. Ahora `start_date` es 1940.
 - **Composer no usa la última versión de Airflow.** PyPI tiene 3.4.0 pero Composer ofrece hasta
   3.3.1 con Python 3.11. Por eso el CI es una matriz con las dos combinaciones.
 - **Decisión de diseño:** no usé scheduling por *assets* entre los dos DAGs porque en Airflow 3 una
