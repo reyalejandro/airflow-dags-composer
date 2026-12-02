@@ -10,7 +10,7 @@
 > runs four checks. pytest checks the DagBag (no import errors, no cycles, tags, owners) and the
 > transform functions. GitHub Actions installs Airflow with the official constraints file and really
 > runs both DAGs against Airflow 3.3.1 (the version Composer ships today) and 3.4.0 (latest on PyPI).
-> One command after cloning: `./run.sh`. Live page with the latest published run (daily):
+> One command after cloning: `./run.sh`. Live page with the latest published run (scheduled daily):
 > **https://reyalejandro.github.io/airflow-dags-composer/**
 
 ## Qué resuelve
@@ -163,8 +163,8 @@ Cada concepto, con dónde aparece en este repo.
     que corta si no hay marcador se podría escribir como
     `BashOperator(task_id="check_marker", bash_command='test -f "$WEATHER_DATA_DIR/curated/date={{ ds }}/_SUCCESS"')`.
   - **Operadores de Google** (paquete `apache-airflow-providers-google`, que trae Composer): tampoco
-    se usan, porque las tareas sólo usan la biblioteca estándar. Con BigQuery (ver «Qué mejoraría»),
-    `load` pasaría a ser un `BigQueryInsertJobOperator` con un `MERGE` del día `{{ ds }}`, y
+    se usan, porque las tareas sólo usan la biblioteca estándar y `pendulum`. Con BigQuery (ver «Qué
+    mejoraría»), `load` pasaría a ser un `BigQueryInsertJobOperator` con un `MERGE` del día `{{ ds }}`, y
     `wait_for_load` un `GCSObjectExistenceSensor` sobre el `_SUCCESS` del bucket.
 - **Sensor**: una tarea que espera una condición. `wait_for_load` es
   `@task.sensor(poke_interval=60, timeout=60 * 60, mode="reschedule")` y devuelve
@@ -211,18 +211,18 @@ Cada concepto, con dónde aparece en este repo.
   defecto, `catchup=False`, `extract → transform → load`, `extract` tiene 3 reintentos, recibe
   `{{ ds }}` y `{{ params.latitude }}` y borra un `_SUCCESS` viejo, el sensor está en `reschedule` y
   el control tiene 0 reintentos. Un ciclo no necesita prueba propia: el DagBag no carga un DAG con ciclos.
-- `tests/test_weather_lib.py`: 16 pruebas sobre una respuesta real guardada (endpoint según la
+- `tests/test_weather_lib.py`: 18 pruebas sobre una respuesta real guardada (endpoint según la
   fecha, 24 filas, valores, resumen, CSV ida y vuelta, **cargar dos veces el mismo día deja 24
-  filas**, escritura atómica, y que cada control detecte su problema).
+  filas**, escritura atómica, que cada control detecte su problema y que el reporte no tenga fechas).
 - `.github/workflows/ci.yml`: en cada push y PR (salvo los que sólo tocan `site/` o `.md`), matriz
   Airflow 3.3.1/Python 3.11 y 3.4.0/Python 3.12, corre `./run.sh` completo (lint, pruebas y ejecución
   real de los dos DAGs contra la API) y guarda los datos y logs como artefacto. El job de 3.3.1
   además corre `./run.sh <hoy>` y exige que falle sólo `day_is_past` con el reporte escrito. El de
   3.4.0 después corre `AIRFLOW_VERSION=3.3.1 ./run.sh` en la misma carpeta con una fecha fija de hace
   más de 90 días: prueba el cambio de versión que sugiere el Inicio rápido y el endpoint de archivo histórico.
-- `.github/workflows/pages.yml`: programado todos los días a las 06:30 UTC (y en cada cambio de
-  `site/`) corre `./run.sh` y publica la página con el `quality.json` real de ayer, anotado con el
-  evento y el enlace de la corrida que lo generó. Si los DAGs fallan, la página se publica igual
+- `.github/workflows/pages.yml`: programado a diario a las 06:30 UTC (GitHub puede demorar o saltear
+  corridas programadas) y en cada cambio de `site/`: corre `./run.sh` y publica la página con el
+  `quality.json` real de ayer, anotado con el evento y el enlace de la corrida que lo generó. Si los DAGs fallan, la página se publica igual
   mostrando la falla y la corrida queda en rojo. GitHub pausa los workflows programados tras 60 días
   sin actividad en el repo; cada corrida programada vuelve a habilitar el workflow por la API para
   reiniciar ese contador, y si el reporte igual tuviera más de dos días, la página lo advierte.

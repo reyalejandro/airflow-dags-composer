@@ -41,17 +41,23 @@ mkdir airflow-dags-composer && cd airflow-dags-composer && git init -b main
 ## 3. Una respuesta real de la API como fixture (`fc3545a`)
 
 `tests/fixtures/` guarda una respuesta real de Open-Meteo para Buenos Aires de un día ya terminado,
-con las cuatro variables horarias que usa el ETL (el nombre del archivo es el que lee
-`tests/test_weather_lib.py`). Se guarda antes de escribir código para
-probar el parseo sin red. Un comando que pide lo mismo:
+con las cuatro variables horarias que usa el ETL. El día es la constante `DAY` de
+`tests/test_weather_lib.py` y el archivo es `FIXTURE`, `open_meteo_<DAY>.json`; las pruebas comparan
+valores de ese día. Se guarda antes de escribir código para probar el parseo sin red. Para volver a
+pedir ese mismo día se usa el endpoint de archivo histórico, que sirve cualquier fecha pasada (el de
+pronóstico, `/v1/forecast`, responde 400 a partir de unos 92 días hacia atrás):
 
 ```bash
+DAY=AAAA-MM-DD   # el valor de la constante DAY de tests/test_weather_lib.py
 mkdir -p tests/fixtures
-curl -s "https://api.open-meteo.com/v1/forecast?latitude=-34.61&longitude=-58.38&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m&start_date=AAAA-MM-DD&end_date=AAAA-MM-DD&timezone=UTC" \
-  -o tests/fixtures/open_meteo_AAAA-MM-DD.json
+curl -s "https://archive-api.open-meteo.com/v1/archive?latitude=-34.61&longitude=-58.38&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m&start_date=$DAY&end_date=$DAY&timezone=UTC" \
+  -o "tests/fixtures/open_meteo_$DAY.json"
 ```
 
 Salida esperada: un JSON con `hourly.time` de 24 horas y una lista de 24 valores por variable.
+Para usar otro día hay que cambiar `DAY`, `FIXTURE`, `CHECKED_ON` (el día siguiente), el día anterior
+que usa `test_forecast_day_fails` y los valores que comparan `test_parse_hourly_gives_24_flat_rows` y
+`test_summarize`.
 
 ## 4. La lógica en funciones puras: `dags/weather_lib/__init__.py` (`fc3545a`)
 
@@ -71,9 +77,10 @@ Composer no hay que instalar nada. Funciones, en el orden en que las usa el pipe
 
 ## 5. Pruebas de la lógica: `tests/test_weather_lib.py` (`fc3545a`)
 
-16 pruebas sobre el fixture: URL según la fecha, 24 filas, descarte de otros días, listas
-desalineadas, resumen, CSV ida y vuelta, **cargar dos veces el mismo día deja 24 filas**, escritura
-atómica sin temporales sueltos, y que cada control detecte su problema. No necesitan red ni scheduler.
+18 pruebas sobre el fixture (contando cada caso de `parametrize`): URL según la fecha, 24 filas,
+descarte de otros días, listas desalineadas, resumen, CSV ida y vuelta, **cargar dos veces el mismo
+día deja 24 filas**, escritura atómica sin temporales sueltos, que cada control detecte su problema y
+que el reporte no tenga fechas. No necesitan red ni scheduler.
 
 ## 6. Los DAGs: `dags/weather_etl.py` y `dags/weather_quality.py` (`fc3545a`)
 
@@ -93,8 +100,8 @@ Cada DAG lleva `owner`, `tags` (incluido `composer`) y su docstring como `doc_md
 
 Carga el `DagBag` de `dags/` y verifica: sin errores de importación, exactamente los dos DAGs, tags,
 owners, reintentos, `catchup=False`, el orden `extract → transform → load`, las plantillas, que
-`extract` borre un `_SUCCESS` viejo y que el sensor esté en `reschedule`. Son 7 pruebas; con las 16
-del paso 5 dan 23.
+`extract` borre un `_SUCCESS` viejo y que el sensor esté en `reschedule`. Son 7 pruebas; con las 18
+del paso 5 dan 25.
 
 ## 8. Un solo comando: `run.sh` (`fc3545a`, permiso de ejecución en `f4ff94d`)
 
@@ -167,7 +174,8 @@ y diagrama, con versión vertical para celular. En el mismo commit `run.sh` sum�
 ## 11. Publicación diaria: `.github/workflows/pages.yml` (`2ddddb6`, ampliado después)
 
 - En GitHub, *Settings → Pages → Source: GitHub Actions* (el repo tiene `build_type: workflow`).
-- Corre todos los días a las 06:30 UTC y en cada cambio de `site/`: ejecuta `./run.sh`, anota en el
+- Está programado a diario a las 06:30 UTC (GitHub puede demorar o saltear corridas programadas) y
+  corre en cada cambio de `site/`: ejecuta `./run.sh`, anota en el
   JSON el resultado y el enlace de la corrida, y publica `site/` con `upload-pages-artifact` y
   `deploy-pages`. Si los DAGs fallan, la página muestra la falla y la corrida queda en rojo.
 - Un job `keepalive` vuelve a habilitar el workflow por la API para que GitHub no lo pause a los 60

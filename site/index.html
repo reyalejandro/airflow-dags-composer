@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Airflow DAGs for Composer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230b6bcb'/%3E%3C/svg%3E">
-<meta name="description" content="Apache Airflow 3 DAGs for Google Cloud Composer: an idempotent daily ETL and a data quality DAG, run for real every day by GitHub Actions.">
+<meta name="description" content="Apache Airflow 3 DAGs for Google Cloud Composer: an idempotent daily ETL and a data quality DAG, run for real by GitHub Actions on a daily schedule.">
 <style>
 :root{--bg:#f7f8fa;--fg:#17202a;--muted:#5b6673;--card:#fff;--line:#dde2e8;--accent:#0b6bcb;--ok:#14804a;--bad:#c0392b;--code:#eef1f5}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1318;--fg:#e6eaef;--muted:#9aa5b1;--card:#171c23;--line:#2a313b;--accent:#5aa9ff;--ok:#3ccf7f;--bad:#ff6b5b;--code:#1f252e}}
@@ -51,7 +51,7 @@ svg{max-width:100%;height:auto}
 <section id="home">
   <h2>Home: latest published run</h2>
   <p><a href="https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/reyalejandro/airflow-dags-composer/actions/workflows/ci.yml/badge.svg"></a></p>
-  <p class="muted">GitHub Actions installs Apache Airflow with the official constraints file, runs both DAGs for yesterday (UTC) with <code>airflow dags test</code> and publishes the quality report the DAG wrote. It is scheduled daily at 06:30 UTC and also runs on every push that changes this page; every change to the DAGs is tested by the CI workflow. The card links the run that produced it, and a failed run is published too. Below is a rendering of that file; the raw JSON is <a href="latest-run.json">latest-run.json</a>.</p>
+  <p class="muted">GitHub Actions installs Apache Airflow with the official constraints file, runs both DAGs for yesterday (UTC) with <code>airflow dags test</code> and publishes the quality report the DAG wrote. It is scheduled daily at 06:30 UTC (GitHub can delay or skip scheduled runs) and also runs on every push that changes this page; every change to the DAGs is tested by the CI workflow. The card links the run that produced it, and a failed run is published too. Below is a rendering of that file; the raw JSON is <a href="latest-run.json">latest-run.json</a>.</p>
   <div class="card" id="run"><p class="muted">Loading <code>latest-run.json</code>…</p></div>
 
   <h3>How a run flows</h3>
@@ -99,11 +99,11 @@ svg{max-width:100%;height:auto}
   <h3>Architecture</h3>
   <div class="table" tabindex="0" role="region" aria-label="Local / CI versus Cloud Composer"><table>
     <caption>Where each piece runs locally and in Cloud Composer</caption>
-    <tr><th></th><th>Local / CI</th><th>Cloud Composer</th></tr>
-    <tr><td>Scheduler</td><td><code>airflow dags test</code> (one run in-process) via <code>./run.sh</code></td><td>Managed Airflow scheduler, <code>@daily</code></td></tr>
-    <tr><td>DAG code</td><td><code>dags/</code> in this repo</td><td><code>gs://&lt;env-bucket&gt;/dags/</code> (same files)</td></tr>
-    <tr><td>Data folder</td><td><code>data/weather/</code></td><td><code>/home/airflow/gcs/data/weather</code> = bucket <code>data/</code></td></tr>
-    <tr><td>Airflow version</td><td>3.4.0 and 3.3.1 tested in CI</td><td><code>composer-3-airflow-3.3.1</code> (Python 3.11)</td></tr>
+    <tr><th scope="col">Piece</th><th scope="col">Local / CI</th><th scope="col">Cloud Composer</th></tr>
+    <tr><th scope="row">Scheduler</th><td><code>airflow dags test</code> (one run in-process) via <code>./run.sh</code></td><td>Managed Airflow scheduler, <code>@daily</code></td></tr>
+    <tr><th scope="row">DAG code</th><td><code>dags/</code> in this repo</td><td><code>gs://&lt;env-bucket&gt;/dags/</code> (same files)</td></tr>
+    <tr><th scope="row">Data folder</th><td><code>data/weather/</code></td><td><code>/home/airflow/gcs/data/weather</code> = bucket <code>data/</code></td></tr>
+    <tr><th scope="row">Airflow version</th><td>3.4.0 and 3.3.1 tested in CI</td><td><code>composer-3-airflow-3.3.1</code> (Python 3.11)</td></tr>
   </table></div>
 
   <h3>Tools</h3>
@@ -173,7 +173,7 @@ gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
   var age=0;
   fetch('latest-run.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;var lm=Date.parse(r.headers.get('Last-Modified'));if(lm)age=(Date.now()-lm)/864e5;return r.json()}).then(function(r){
     var run=r.run||{},ev={schedule:'scheduled',push:'push',workflow_dispatch:'manual'},out=[];
-    if(age>2)out.push(h('p',{class:'fail'},['This report is '+Math.floor(age)+' days old. The daily schedule may be paused (GitHub pauses scheduled workflows after 60 days without repository activity).']));
+    if(age>2)out.push(h('p',{class:'fail'},['This report is '+Math.floor(age)+' days old. The daily schedule may be late or paused (GitHub can delay or skip scheduled runs, and pauses them after 60 days without repository activity).']));
     var head=[h('b',{},['Latest daily load']),' · Buenos Aires · overall: ',h('span',{class:r.passed?'pass':'fail'},[r.passed?'PASSED':'FAILED'])];
     if(/^https:\/\/github\.com\//.test(run.url||''))head.push(' · ',h('a',{href:run.url},[(ev[run.event]||run.event)+' run']));
     out.push(h('p',{},head));
