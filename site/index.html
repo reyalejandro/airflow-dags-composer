@@ -157,7 +157,7 @@ gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
   <p>Source, full documentation (Spanish) and CI: <a href="https://github.com/reyalejandro/airflow-dags-composer">github.com/reyalejandro/airflow-dags-composer</a></p>
 </section>
 </main>
-<footer><p class="muted">Built by Alejandro Rey, December 2026.</p></footer>
+<footer><p class="muted">Built by Alejandro Rey.</p></footer>
 <script>
 (function(){
   var el=document.getElementById('run');
@@ -174,7 +174,6 @@ gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
     var age=run.at?(Date.now()-Date.parse(run.at))/864e5:0;
     if(age>2)out.push(h('p',{class:'fail'},['This report is '+Math.floor(age)+' days old. The daily schedule may be paused (GitHub pauses scheduled workflows after 60 days without repository activity).']));
     var head=[h('b',{},['Logical date (ds): '+r.day]),' · Buenos Aires · overall: ',h('span',{class:r.passed?'pass':'fail'},[r.passed?'PASSED':'FAILED'])];
-    if(r.generated_at)head.push(' · ',h('span',{class:'muted'},['generated '+r.generated_at]));
     if(/^https:\/\/github\.com\//.test(run.url||''))head.push(' · ',h('a',{href:run.url},[(ev[run.event]||run.event)+' run']));
     out.push(h('p',{},head));
     if(r.error){out.push(h('p',{class:'muted'},[r.error]));return show(out)}
