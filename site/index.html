@@ -149,7 +149,7 @@ svg{max-width:100%;height:auto}
   <h3>Run it</h3>
   <pre>git clone https://github.com/reyalejandro/airflow-dags-composer
 cd airflow-dags-composer
-./run.sh            # or any past date: ./run.sh 2025-11-30</pre>
+./run.sh            # or any past date: ./run.sh YYYY-MM-DD</pre>
   <p class="muted">Needs Linux, macOS or WSL with Python 3.11–3.13 and internet access. On Debian, Ubuntu or WSL install the venv module first: <code>sudo apt install python3-venv</code>. Airflow does not run natively on Windows.</p>
   <p>Deploy to Composer (copy <code>dags/</code> to the environment bucket; not tested against a live environment):</p>
   <pre>DAGS=$(gcloud composer environments describe ENV --location REGION \

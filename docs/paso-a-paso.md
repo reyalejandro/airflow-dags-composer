@@ -40,14 +40,15 @@ mkdir airflow-dags-composer && cd airflow-dags-composer && git init -b main
 
 ## 3. Una respuesta real de la API como fixture (`fc3545a`)
 
-`tests/fixtures/open_meteo_2026-11-30.json` es una respuesta real de Open-Meteo para Buenos Aires del
-30/11/2026, con las cuatro variables horarias que usa el ETL. Se guarda antes de escribir código para
+`tests/fixtures/` guarda una respuesta real de Open-Meteo para Buenos Aires de un día ya terminado,
+con las cuatro variables horarias que usa el ETL (el nombre del archivo es el que lee
+`tests/test_weather_lib.py`). Se guarda antes de escribir código para
 probar el parseo sin red. Un comando que pide lo mismo:
 
 ```bash
 mkdir -p tests/fixtures
-curl -s "https://api.open-meteo.com/v1/forecast?latitude=-34.61&longitude=-58.38&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m&start_date=2026-11-30&end_date=2026-11-30&timezone=UTC" \
-  -o tests/fixtures/open_meteo_2026-11-30.json
+curl -s "https://api.open-meteo.com/v1/forecast?latitude=-34.61&longitude=-58.38&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m&start_date=AAAA-MM-DD&end_date=AAAA-MM-DD&timezone=UTC" \
+  -o tests/fixtures/open_meteo_AAAA-MM-DD.json
 ```
 
 Salida esperada: un JSON con `hourly.time` de 24 horas y una lista de 24 valores por variable.
@@ -110,8 +111,8 @@ Hace lo mismo en una laptop y en el CI:
    imprime.
 
 ```bash
-chmod +x run.sh && git update-index --chmod=+x run.sh   # sin esto, Linux lo rechaza (ver errores)
-./run.sh                 # ayer en UTC; o una fecha: ./run.sh 2025-11-30
+chmod +x run.sh && git update-index --chmod=+x run.sh   # sin esto, Linux lo rechaza
+./run.sh                 # ayer en UTC; o una fecha: ./run.sh AAAA-MM-DD
 AIRFLOW_VERSION=3.3.1 ./run.sh   # la versión que ofrece Composer
 ```
 
@@ -122,10 +123,10 @@ Salida esperada (tomada de un log real del CI; la primera vez la instalación ta
 ==> Lint y pruebas
 All checks passed!
 25 passed, 2 warnings in 1.28s
-==> Ejecutando los DAGs para 2026-12-01
+==> Ejecutando los DAGs para AAAA-MM-DD
 ... (logs de Airflow: extract, transform, load y check_quality en success)
 
-==> Reporte de calidad 2026-12-01: OK
+==> Reporte de calidad AAAA-MM-DD: OK
   [x] row_count: 24 rows, expected 24
   [x] no_nulls: no nulls
   [x] values_in_range: all values in range
@@ -146,8 +147,8 @@ En cada push a `main` y en cada PR (salvo cambios sólo en `site/` o `.md`), una
 
 - Airflow 3.3.1 con Python 3.11 (lo de Composer) y Airflow 3.4.0 con Python 3.12 (última en PyPI).
 - El job de 3.3.1 corre además `./run.sh <hoy>` y exige que falle sólo `day_is_past`.
-- El de 3.4.0 cambia a 3.3.1 en la misma carpeta con `./run.sh 2025-11-30` (cambio de versión y
-  endpoint de archivo histórico).
+- El de 3.4.0 cambia a 3.3.1 en la misma carpeta con una fecha fija de hace más de 90 días
+  (cambio de versión y endpoint de archivo histórico).
 - Sube `data/weather/` y `.airflow/logs/` como artefacto. Acciones fijadas por SHA y
   `permissions: contents: read`.
 
@@ -187,20 +188,4 @@ Composer parsea los archivos nuevos de `dags/` y los datos van a la carpeta `dat
 
 ## Errores que aparecieron en el camino
 
-Tomados de «Qué salió mal» del README, en el orden del historial:
-
-1. **`run.sh` sin permiso de ejecución** (paso 8): el primer CI falló con *Permission denied*;
-   arreglo: `git update-index --chmod=+x run.sh` (`f4ff94d`).
-2. **`DagBag(include_examples=False)` no existe en Airflow 3** (paso 7): `TypeError` en las dos
-   versiones; se sacó el argumento y se usa `AIRFLOW__CORE__LOAD_EXAMPLES=False` (`fe01361`).
-3. **`run.sh` copiaba el reporte a `site/` antes de que existiera** (paso 10): se subió `site/`.
-4. **Un ETL fallido dejaba al sensor esperando una hora** (paso 8): corte si no hay `_SUCCESS`.
-5. **Ruff frenó el CI por una línea de más de 110 caracteres** al pasar los detalles al inglés
-   (`c278532`).
-6. **Cambiar `AIRFLOW_VERSION` rompía la base de metadata** (paso 8): ahora `run.sh` borra también
-   `.airflow/`, y el CI prueba el cambio de 3.4.0 a 3.3.1.
-7. **La página sólo publicaba corridas exitosas** (paso 11): ahora publica también la falla.
-8. **El diagrama no se leía en el celular** (paso 10): versión vertical para pantallas angostas.
-9. **Una fecha anterior a `start_date` "corría" sin ejecutar tareas**: `./run.sh 2025-11-30` salía
-   exitoso sin hacer nada; `start_date` pasó a 1940 (`286c9ec`).
-10. **Composer no ofrece la última versión de Airflow**: por eso la matriz 3.3.1 / 3.4.0 (paso 9).
+Están en una sola fuente: [«Qué salió mal y cómo lo resolví» del README](../README.md#qué-salió-mal-y-cómo-lo-resolví).

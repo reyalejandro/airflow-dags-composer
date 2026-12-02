@@ -13,8 +13,6 @@
 > One command after cloning: `./run.sh`. Live page with the latest published run (daily):
 > **https://reyalejandro.github.io/airflow-dags-composer/**
 
-Proyecto de diciembre de 2026.
-
 ## Qué resuelve
 
 Un pipeline de datos diario tiene tres problemas típicos: que una re-ejecución duplique datos, que
@@ -84,7 +82,7 @@ nativo en Windows). En Debian, Ubuntu o WSL hace falta además el módulo venv:
 
 ```bash
 git clone https://github.com/reyalejandro/airflow-dags-composer && cd airflow-dags-composer
-./run.sh                 # o cualquier fecha pasada: ./run.sh 2025-11-30
+./run.sh                 # o cualquier fecha pasada: ./run.sh AAAA-MM-DD
 ```
 
 `run.sh` crea `.venv`, instala `pip==26.3` y `apache-airflow==3.4.0` con el **constraints file
@@ -94,7 +92,7 @@ ayer (UTC), y muestra el reporte de calidad. Para probar la versión de Composer
 `.venv` y la base de metadata de `.airflow/`; el CI prueba justo ese cambio de 3.4.0 a 3.3.1 en la misma carpeta). Los
 datos quedan en `data/weather/` y la metadata de Airflow en `.airflow/` (ambos ignorados por git).
 Si un control falla, `run.sh` igual muestra y copia el reporte con el detalle y termina con error.
-Los DAGs tienen `start_date` en 1940 (inicio del archivo de Open-Meteo): Airflow no corre ninguna
+Los DAGs tienen `start_date` en el inicio del archivo histórico de Open-Meteo: Airflow no corre ninguna
 tarea para una fecha anterior a `start_date`, y con `catchup=False` no rellena fechas viejas por su cuenta.
 
 Para ver la UI de Airflow con los DAGs: `source .venv/bin/activate && AIRFLOW_HOME=$PWD/.airflow
@@ -110,7 +108,7 @@ dags/
 tests/
   test_dag_integrity.py   DagBag sin errores, sin ciclos, tags, owners, orden, plantillas
   test_weather_lib.py     transformación, idempotencia de la carga, cada control de calidad
-  fixtures/               respuesta real de Open-Meteo del 30/11/2026
+  fixtures/               respuesta real de Open-Meteo de un día ya terminado
 site/index.html           página publicada en GitHub Pages
 docs/paso-a-paso.md       cómo se arma el proyecto de 0 a 100
 run.sh                    inicio rápido (lo mismo que corre el CI)
@@ -123,7 +121,7 @@ run.sh                    inicio rápido (lo mismo que corre el CI)
 | Scheduler | `airflow dags test` (una corrida en proceso) vía `./run.sh` | Scheduler administrado, `@daily` |
 | Código | `dags/` del repo | `gs://<bucket-del-entorno>/dags/` (los mismos archivos) |
 | Datos | `data/weather/` | `/home/airflow/gcs/data/weather`, que es la carpeta `data/` del bucket montada con gcsfuse |
-| Versión | Airflow 3.4.0 y 3.3.1 en CI | `composer-3-airflow-3.3.1-build.10` (Python 3.11.8) es la más nueva al 01/12/2026 |
+| Versión | Airflow 3.4.0 y 3.3.1 en CI | `composer-3-airflow-3.3.1-build.10` (Python 3.11.8) es la más nueva que ofrece Composer hoy |
 | Dependencias | constraints oficial | ninguna extra: las tareas usan la biblioteca estándar y `pendulum`, que ya viene con Airflow |
 
 El código no cambia: `data_dir()` resuelve la carpeta `data/` hermana de `dags/`, que localmente es
@@ -174,7 +172,7 @@ Cada concepto, con dónde aparece en este repo.
   chequeo y otro; en modo `poke` lo ocuparía la hora entera.
 - **Fecha lógica `{{ ds }}`**: la fecha (`YYYY-MM-DD`) de la que es dueña la corrida. Es una
   plantilla Jinja que Airflow reemplaza justo antes de ejecutar: `day = "{{ ds }}"` se pasa como
-  argumento, y con `airflow dags test weather_etl_daily 2026-12-01` cada tarea recibe `2026-12-01`.
+  argumento, y con `airflow dags test weather_etl_daily AAAA-MM-DD` cada tarea recibe `AAAA-MM-DD`.
   Ese día define la URL de la API, las carpetas `date=<ds>` y las filas de SQLite. Ojo: en Airflow 3
   un `@daily` programado no tiene intervalo (los logs del CI muestran
   `data_interval_start = data_interval_end`), así que la corrida que se dispara a las 00:00 UTC
@@ -220,8 +218,8 @@ Cada concepto, con dónde aparece en este repo.
   Airflow 3.3.1/Python 3.11 y 3.4.0/Python 3.12, corre `./run.sh` completo (lint, pruebas y ejecución
   real de los dos DAGs contra la API) y guarda los datos y logs como artefacto. El job de 3.3.1
   además corre `./run.sh <hoy>` y exige que falle sólo `day_is_past` con el reporte escrito. El de
-  3.4.0 después corre `AIRFLOW_VERSION=3.3.1 ./run.sh 2025-11-30` en la misma carpeta: prueba el
-  cambio de versión que sugiere el Inicio rápido y una fecha que sale del archivo histórico.
+  3.4.0 después corre `AIRFLOW_VERSION=3.3.1 ./run.sh` en la misma carpeta con una fecha fija de hace
+  más de 90 días: prueba el cambio de versión que sugiere el Inicio rápido y el endpoint de archivo histórico.
 - `.github/workflows/pages.yml`: programado todos los días a las 06:30 UTC (y en cada cambio de
   `site/`) corre `./run.sh` y publica la página con el `quality.json` real de ayer, anotado con el
   evento y el enlace de la corrida que lo generó. Si los DAGs fallan, la página se publica igual
@@ -289,9 +287,10 @@ Cada concepto, con dónde aparece en este repo.
 - **El diagrama no se leía en el celular.** El SVG de 900 de ancho quedaba con letra de ~4 px en una
   pantalla de 375 px. Agregué una versión vertical para pantallas angostas y el gráfico de
   temperatura se dibuja al ancho real de la tarjeta.
-- **Una fecha vieja "corría" sin hacer nada.** Al probar `./run.sh 2025-11-30` en el CI, Airflow
-  marcó la corrida como exitosa sin ejecutar ninguna tarea: la fecha era anterior al `start_date`
-  (01/11/2026). El corte de `run.sh` por falta de `_SUCCESS` lo detectó. Ahora `start_date` es 1940.
+- **Una fecha vieja "corría" sin hacer nada.** Al probar `run.sh` en el CI con una fecha de hace
+  más de 90 días, Airflow marcó la corrida como exitosa sin ejecutar ninguna tarea: la fecha era
+  anterior al `start_date` que tenían entonces los DAGs. El corte de `run.sh` por falta de `_SUCCESS`
+  lo detectó. Ahora `start_date` es el inicio del archivo histórico de Open-Meteo.
 - **Composer no usa la última versión de Airflow.** PyPI tiene 3.4.0 pero Composer ofrece hasta
   3.3.1 con Python 3.11. Por eso el CI es una matriz con las dos combinaciones.
 - **Decisión de diseño:** no usé scheduling por *assets* entre los dos DAGs porque en Airflow 3 una
