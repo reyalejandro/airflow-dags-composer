@@ -73,6 +73,9 @@ flowchart LR
 
 Las tareas sólo se pasan por XCom rutas de archivo y un resumen chico, nunca los datos.
 
+Para armar el proyecto desde cero (requisitos, orden de los archivos, comandos y salidas esperadas):
+**[docs/paso-a-paso.md](docs/paso-a-paso.md)**.
+
 ## Inicio rápido
 
 Requisitos: Linux, macOS o WSL con Python 3.11, 3.12 o 3.13 y salida a internet (Airflow no corre
@@ -109,6 +112,7 @@ tests/
   test_weather_lib.py     transformación, idempotencia de la carga, cada control de calidad
   fixtures/               respuesta real de Open-Meteo del 30/11/2026
 site/index.html           página publicada en GitHub Pages
+docs/paso-a-paso.md       cómo se arma el proyecto de 0 a 100
 run.sh                    inicio rápido (lo mismo que corre el CI)
 ```
 
@@ -138,6 +142,69 @@ Composer detecta los archivos nuevos en `dags/` y los parsea solo; `weather_lib`
 porque la carpeta `dags/` está en el `sys.path` de Airflow. **Esto no está probado contra un entorno
 real** (no tengo uno levantado: cuesta dinero por hora); lo que sí está probado es el mismo código
 contra la misma versión de Airflow y Python que usa Composer.
+
+## Conceptos de Airflow y Composer
+
+Cada concepto, con dónde aparece en este repo.
+
+- **DAG** (grafo dirigido acíclico): el pipeline completo, con su programación y sus reglas. Acá hay
+  dos, declarados con `@dag(...)`: `weather_etl_daily` en `dags/weather_etl.py` y
+  `weather_quality_daily` en `dags/weather_quality.py`. Los dos tienen `schedule="@daily"`,
+  `catchup=False` (no rellena fechas viejas solo) y `max_active_runs=1`. Si hubiera un ciclo, el
+  DagBag no lo cargaría y `test_no_import_errors` fallaría.
+- **Tarea**: un paso del DAG; cada corrida crea una *task instance* con su estado y sus intentos.
+  Son `extract`, `transform` y `load` en el ETL, y `wait_for_load` y `check_quality` en el de
+  calidad. Las dependencias salen de pasar el resultado (`load(transform(raw, day), day)`) o de `>>`
+  (`wait_for_load(day) >> check_quality(day)`).
+- **Operador**: la plantilla de la que sale una tarea.
+  - **PythonOperator**: corre una función Python. Acá no se escribe a mano: `@task` crea por debajo un
+    `_PythonDecoratedOperator`, subclase de `PythonOperator` (así aparece en los logs del CI:
+    `task=<Task(_PythonDecoratedOperator): extract>`), y por eso `test_dag_integrity.py` puede leer
+    `extract.op_args` y llamar `extract.python_callable`.
+  - **BashOperator**: corre un comando de shell. **No se usa en este repo**; el control de `run.sh`
+    que corta si no hay marcador se podría escribir como
+    `BashOperator(task_id="check_marker", bash_command='test -f "$WEATHER_DATA_DIR/curated/date={{ ds }}/_SUCCESS"')`.
+  - **Operadores de Google** (paquete `apache-airflow-providers-google`, que trae Composer): tampoco
+    se usan, porque las tareas sólo usan la biblioteca estándar. Con BigQuery (ver «Qué mejoraría»),
+    `load` pasaría a ser un `BigQueryInsertJobOperator` con un `MERGE` del día `{{ ds }}`, y
+    `wait_for_load` un `GCSObjectExistenceSensor` sobre el `_SUCCESS` del bucket.
+- **Sensor**: una tarea que espera una condición. `wait_for_load` es
+  `@task.sensor(poke_interval=60, timeout=60 * 60, mode="reschedule")` y devuelve
+  `PokeReturnValue(is_done=marker.exists())`. En modo `reschedule` libera el worker entre un
+  chequeo y otro; en modo `poke` lo ocuparía la hora entera.
+- **Fecha lógica `{{ ds }}`**: la fecha (`YYYY-MM-DD`) de la que es dueña la corrida. Es una
+  plantilla Jinja que Airflow reemplaza justo antes de ejecutar: `day = "{{ ds }}"` se pasa como
+  argumento, y con `airflow dags test weather_etl_daily 2026-12-01` cada tarea recibe `2026-12-01`.
+  Ese día define la URL de la API, las carpetas `date=<ds>` y las filas de SQLite. Ojo: en Airflow 3
+  un `@daily` programado no tiene intervalo (los logs del CI muestran
+  `data_interval_start = data_interval_end`), así que la corrida que se dispara a las 00:00 UTC
+  tiene como `ds` ese mismo día, todavía sin terminar, y `day_is_past` fallaría. `run.sh` y la
+  página lo evitan pasando la fecha de ayer explícita; para la programación de Composer habría que
+  pedir el día anterior (`{{ macros.ds_add(ds, -1) }}`) o usar un timetable con intervalos.
+- **Idempotencia**: correr la misma fecha dos veces deja el mismo resultado. `load_sqlite()` hace
+  `DELETE` + `INSERT` del día en una transacción, `write_json()` y `write_csv()` reemplazan el
+  archivo con `os.replace`, y `extract` borra primero el `_SUCCESS` viejo.
+  `test_load_is_idempotent` carga dos veces y espera 24 filas.
+- **Reintentos**: el ETL tiene en `default_args` `retries=3`, `retry_delay` de 1 minuto con
+  `retry_exponential_backoff` y `execution_timeout` de 10 minutos, pensado para fallas de red de
+  `fetch()`. En el de calidad el sensor hereda `retries=1` y `check_quality` tiene `retries=0`: un
+  dato malo no se arregla reintentando.
+- **Monitoreo**:
+  - *UI de Airflow* (`airflow standalone` en local, o la del entorno en Composer): la vista Grid
+    muestra el estado de cada tarea por fecha, cada intento tiene su log, la pestaña de plantillas
+    muestra `{{ ds }}` ya reemplazado, y el `doc_md` de cada DAG se ve en su página.
+  - *Logs*: en local quedan en `.airflow/logs/` (el CI los guarda como artefacto). En Composer los
+    logs de las tareas también llegan a **Cloud Logging**, donde se puede buscar, por ejemplo, el
+    texto `Controles fallidos para` que levanta `check_quality`.
+  - *Cloud Monitoring*: Composer publica métricas del entorno y de las corridas (salud, DAGs y
+    tareas fallidas) que se ven en su pestaña de monitoreo.
+  - *Alertas*: **no hay ninguna configurada en este repo**. En Composer serían una política de
+    alertas de Cloud Monitoring sobre tareas fallidas, una alerta basada en ese texto del log, o un
+    `on_failure_callback` (ver «Qué mejoraría»). Hoy el aviso es la página: si los DAGs fallan, la
+    página muestra la falla y el workflow de Pages queda en rojo.
+- **Despliegue en Composer**: los DAGs se despliegan copiando `dags/` (con `weather_lib/`) a la
+  carpeta `dags/` del bucket del entorno, como en «Desplegar en Composer». Composer los parsea solo,
+  no hace falta instalar paquetes extra, y los datos caen en la carpeta `data/` del mismo bucket.
 
 ## Pruebas y CI
 
