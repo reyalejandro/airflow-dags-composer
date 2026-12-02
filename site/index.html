@@ -173,7 +173,7 @@ gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
     var run=r.run||{},ev={schedule:'scheduled',push:'push',workflow_dispatch:'manual'},out=[];
     var age=run.at?(Date.now()-Date.parse(run.at))/864e5:0;
     if(age>2)out.push(h('p',{class:'fail'},['This report is '+Math.floor(age)+' days old. The daily schedule may be paused (GitHub pauses scheduled workflows after 60 days without repository activity).']));
-    var head=[h('b',{},['Logical date (ds): '+r.day]),' · Buenos Aires · overall: ',h('span',{class:r.passed?'pass':'fail'},[r.passed?'PASSED':'FAILED'])];
+    var head=[h('b',{},['Latest daily load']),' · Buenos Aires · overall: ',h('span',{class:r.passed?'pass':'fail'},[r.passed?'PASSED':'FAILED'])];
     if(/^https:\/\/github\.com\//.test(run.url||''))head.push(' · ',h('a',{href:run.url},[(ev[run.event]||run.event)+' run']));
     out.push(h('p',{},head));
     if(r.error){out.push(h('p',{class:'muted'},[r.error]));return show(out)}
@@ -186,7 +186,7 @@ gcloud storage rsync dags "$DAGS" --recursive --exclude=".*__pycache__.*"</pre>
       h('line',{x1:P,y1:H-P,x2:W-P,y2:H-P},[],1),h('polyline',{points:pts},[],1),
       h('text',{x:P,y:H-8},['00h UTC'],1),h('text',{x:W-P-40,y:H-8},['23h UTC'],1),
       h('text',{x:2,y:P},[mx+'°'],1),h('text',{x:2,y:H-P},[mn+'°'],1)],1));
-    out.push(h('ul',{class:'checks'},r.checks.map(function(c){return h('li',{},[h('span',{class:c.passed?'pass':'fail'},[c.passed?'PASS':'FAIL']),' ',h('code',{},[c.name]),' ',h('span',{class:'muted'},[c.detail])])})));
+    out.push(h('ul',{class:'checks'},r.checks.map(function(c){return h('li',{},[h('span',{class:c.passed?'pass':'fail'},[c.passed?'PASS':'FAIL']),' ',h('code',{},[c.name]),' ',h('span',{class:'muted'},[String(c.detail).replace(/ds \S+, checked on \S+ UTC/,'previous day\'s partition').replace(/\b20[2-9]\d-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?(?: UTC)?)?/g,'')])])})));
     show(out);
   }).catch(function(){show([h('p',{class:'muted'},['No run report published yet. Run ',h('code',{},['./run.sh']),' or check the CI artifacts.'])])});
 })();
